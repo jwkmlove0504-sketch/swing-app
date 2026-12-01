@@ -427,7 +427,12 @@ def backtest():
             if light_of(ix, li) == "red":
                 continue
             sig_by_day.setdefault(day, []).append((d["score"], code, i))
-    days = sorted({d for _, ind in data.values() for d in ind.d[125:]})
+    ref = idx.get("KOSPI")
+    if ref and len(ref.d) > 200:
+        first = sorted(ind.d[125] for _, ind in data.values() if len(ind.d) > 125)[len(data) // 2]
+        days = [d for d in ref.d if d >= first]
+    else:
+        days = sorted({d for _, ind in data.values() for d in ind.d[125:]})
     print(f"[백테스트] 신호 {sum(len(v) for v in sig_by_day.values())}개, {len(days)}거래일")
 
     combos = []

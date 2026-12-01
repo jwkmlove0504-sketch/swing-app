@@ -1,7 +1,7 @@
 {
  "capital": 3000000,
  "slots": 3,
- "stop_pct": 7,
+ "stop_pct": 5,
  "target_pct": 20,
  "app_url": "https://jwkmlove0504-sketch.github.io/swing-app/",
  "ntfy_topic": "swing-kkm-7fa8aa67"
