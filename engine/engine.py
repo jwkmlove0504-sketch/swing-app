@@ -423,6 +423,14 @@ def tick(force_scan=False, preview=False):
         picks, watch, rejected = scan(s)
         st["picks"], st["watch"], st["rejected"] = picks, watch, rejected
         st["last_scan"] = now.strftime("%Y-%m-%d %H:%M")
+        for c in picks:
+            c["grade"] = "매수 신호"
+        for c in watch:
+            c["grade"] = "관심 (정배열 대기)"
+        try:
+            st["reports"] = reports_for(picks[:12] + watch[:8], s)
+        except Exception as e:
+            print("[리포트 오류]", e)
         lights = [market.get("kospi", {}).get("light"), market.get("kosdaq", {}).get("light")]
         held = {p["code"] for p in st["positions"]}
         sold_today = {h["code"] for h in st["history"] if h["out"] == today}
@@ -628,6 +636,15 @@ def backtest():
         a.update(label=label, fset=fset, h1=h1["total"], h2=h2["total"], signals=sum(len(v) for v in sg.values()))
         fres.append(a)
         print(f"[필터] {label:<26} 전체 {a['total']:>6}% 앞 {a['h1']:>6}% 뒤 {a['h2']:>6}% 낙폭 {a['mdd']:>6}% 거래 {a['n']:>3} 승률 {a['win']:>5}% 신호 {a['signals']}")
+    if MODE == "brakegrid":
+        sg = filtered(s.get("filters", []))
+        for br in (None, (2, 5), (3, 5), (3, 10), (4, 5), (4, 10), (5, 10)):
+            a = run_portfolio(data, sg, days, s, s["stop_pct"], s["target_pct"], brake=br)
+            h1 = run_portfolio(data, sg, days[:half], s, s["stop_pct"], s["target_pct"], brake=br)
+            h2 = run_portfolio(data, sg, days[half:], s, s["stop_pct"], s["target_pct"], brake=br)
+            lab = "브레이크 없음" if not br else f"{br[0]}연속 손절 → {br[1]}거래일 쉬기"
+            print(f"[BRAKE] {lab:<22} 전체 {a['total']:>6}% 앞 {h1['total']:>6}% 뒤 {h2['total']:>6}% 낙폭 {a['mdd']:>6}% 거래 {a['n']}")
+        return
     if MODE == "maxgrid":
         rows = []
         for fl, fset in (("필터없음", []), ("악재공시만", ["disc"]), ("흑자+부채+공시", ["earn", "debt", "disc"])):
@@ -662,7 +679,8 @@ def backtest():
         print(r["label"], r["total"], r["mdd"], r["n"], r["win"])
 
 
-def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None):
+def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake=None):
+    streak, pause_until = 0, -1
     cash = float(s["capital"])
     slots = s["slots"]
     pos = {}
@@ -693,6 +711,10 @@ def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None):
                 cash += ex * p["q"] * (1 - COST)
                 trades.append({"ret": (ex / p["e"] - 1 - COST) * 100, "days": i - p["i"], "why": why})
                 del pos[code]
+                streak = streak + 1 if why == "손절" else 0
+                if brake and streak >= brake[0]:
+                    pause_until = days.index(day) + brake[1]
+                    streak = 0
         # 평가
         mv = 0.0
         for code, p in pos.items():
@@ -706,6 +728,8 @@ def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None):
         curve.append(round(eq))
         # 진입 (신호 당일 종가)
         free = slots - len(pos)
+        if brake and days.index(day) <= pause_until:
+            free = 0
         if free > 0 and day in sig_by_day:
             for score, code, i in sorted(sig_by_day[day], reverse=True):
                 if free <= 0:
@@ -1370,10 +1394,67 @@ def quality_check():
     print("[우량주 검증]", res)
 
 
+
+# ═══════════════ 공용 종목 리포트 ═══════════════
+def build_report(code, name, mkt, kind="swing", extra=None):
+    """스윙/보유 종목용 상세 리포트 (우량주 리포트와 같은 형식)"""
+    d = q_fetch(code, name, mkt)
+    if not d:
+        return None
+    try:
+        q_enrich(d)
+    except Exception:
+        d.setdefault("research", [])
+    disc = get_disc(code)
+    d["disc"] = [{"d": x[0], "t": re.sub(r"^\S+\(주\)\s*", "", x[1])} for x in disc[:6]]
+    d["bad"] = bad_disc(disc, now_kst().strftime("%Y%m%d"), 180)
+    d["cap"] = CAP.get(code)
+    def cagr(a, b, n):
+        return ((b / a) ** (1 / n) - 1) * 100 if a and b and a > 0 and b > 0 and n > 0 else None
+    n = len(d["sales"]) - 1
+    d["g_sales"], d["g_op"] = cagr(d["sales"][0], d["sales"][-1], n), cagr(d["op"][0], d["op"][-1], n)
+    d["g_next"] = ((d["op_e"] / d["op"][-1] - 1) * 100) if d.get("op_e") and d["op"][-1] and d["op"][-1] > 0 else None
+    q_story(d)
+    if d.get("bad"):
+        d["risks"].insert(0, "최근 6개월 공시 주의: " + d["bad"][0][:30])
+    if kind == "swing" and extra:
+        stop_pct, tgt_pct = extra.get("stop_pct", 5), extra.get("target_pct", 20)
+        px = extra.get("price", d["price"])
+        d["swing"] = {k: extra.get(k) for k in ("score", "drop", "rebound", "vr", "gc", "upside", "ma5", "ma20", "ma60", "amount")}
+        d["swing"].update(entry=px, stop=round(px * (1 - stop_pct / 100)), target=round(px * (1 + tgt_pct / 100)),
+                          stop_pct=stop_pct, target_pct=tgt_pct, grade=extra.get("grade"))
+        d["plan"] = [f"매수: {px:,.0f}원 근처, 장 마감 전(14:20~15:20) 신호 확인 후",
+                     f"손절: {d['swing']['stop']:,}원 (−{stop_pct}%) — 카카오 자동 주문에 미리 걸기",
+                     f"익절: {d['swing']['target']:,}원 (+{tgt_pct}%) — 카카오 '수익률 팔기' 설정",
+                     "데드크로스(5·20일선이 60일선 아래) 알림이 오면 남은 수량 매도",
+                     "한 종목에 투자금의 1/5 이상 넣지 않기"]
+    d["kind"] = kind
+    for k in ("weekly", "wdates"):
+        d[k] = d.get(k, [])[-52:]
+    return d
+
+
+def reports_for(items, s, kind="swing"):
+    out = {}
+
+    def f(c):
+        try:
+            return c["code"], build_report(c["code"], c["name"], c.get("market", ""), kind,
+                                           {**c, "stop_pct": s["stop_pct"], "target_pct": s["target_pct"]})
+        except Exception as e:
+            print("[리포트 오류]", c.get("name"), e)
+            return c["code"], None
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for code, r in ex.map(f, items):
+            if r:
+                out[code] = r
+    return out
+
+
 MODE = sys.argv[1] if len(sys.argv) > 1 else "tick"
 if __name__ == "__main__":
     mode = MODE
-    if mode in ("backtest", "stopgrid", "maxgrid"):
+    if mode in ("backtest", "stopgrid", "maxgrid", "brakegrid"):
         backtest()
     elif mode == "diag":
         for u in ["https://finance.naver.com/sise/sise_market_sum.nhn?sosok=0&page=1",
