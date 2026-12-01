@@ -198,7 +198,7 @@ def signal(ind, i, s):
 
 # ─────────────── 알림 (ntfy) ───────────────
 def push(title, msg, priority=4, tags=None):
-    topic = os.environ.get("NTFY_TOPIC", "").strip()
+    topic = (os.environ.get("NTFY_TOPIC", "") or cfg().get("ntfy_topic", "")).strip()
     print(f"[PUSH] {title} | {msg}")
     if not topic:
         return
