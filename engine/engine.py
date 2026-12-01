@@ -85,21 +85,31 @@ def get_candles(symbol, count=500):
 
 
 def get_universe(pages):
+    """시가총액 상위 종목 (네이버 모바일 증권 API). pages = 시장별 50종목 단위"""
     res, seen = [], set()
-    for sosok, mkt in ((0, "KOSPI"), (1, "KOSDAQ")):
-        for page in range(1, pages + 1):
+    want = pages * 50
+    for mkt in ("KOSPI", "KOSDAQ"):
+        got = 0
+        for page in range(1, 20):
             try:
-                html = http_get(f"https://finance.naver.com/sise/sise_market_sum.nhn?sosok={sosok}&page={page}", enc="cp949")
-            except Exception:
-                continue
-            found = re.findall(r'/item/main\.(?:nhn|naver)\?code=(\d{6})"[^>]*>([^<]+)</a>', html)
-            if not found:
+                j = json.loads(http_get(f"https://m.stock.naver.com/api/stocks/marketValue/{mkt}?page={page}&pageSize=100"))
+            except Exception as e:
+                print("[목록 오류]", mkt, page, e)
                 break
-            for code, name in found:
-                name = name.strip()
-                if code not in seen and not excluded(name):
-                    seen.add(code)
-                    res.append((code, name, mkt))
+            stocks = j.get("stocks") or []
+            if not stocks:
+                break
+            for x in stocks:
+                code, name = x.get("itemCode", ""), (x.get("stockName") or "").strip()
+                if x.get("stockEndType", "stock") != "stock" or not re.fullmatch(r"\d{6}", code):
+                    continue
+                if code in seen or excluded(name):
+                    continue
+                seen.add(code)
+                res.append((code, name, mkt))
+                got += 1
+            if got >= want:
+                break
     return res
 
 
