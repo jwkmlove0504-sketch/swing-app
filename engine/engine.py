@@ -796,6 +796,20 @@ if __name__ == "__main__":
                 print("=== disclosure", ps, pg, len(d), d[0]["datetime"] if d else "", d[-1]["datetime"] if d else "")
             except Exception as e:
                 print("=== disclosure FAIL", ps, pg, e)
+    elif mode == "diag4":
+        for u in ["https://finance.naver.com/api/sise/etfItemList.nhn",
+                  "https://m.stock.naver.com/api/stocks/etf?page=1&pageSize=5",
+                  "https://m.stock.naver.com/api/stocks/marketValue/ETF?page=1&pageSize=3"]:
+            try:
+                t = http_get(u, enc="cp949" if "finance.naver.com" in u else "utf-8")
+                print("=== OK", u, len(t)); print(re.sub(r"\s+", " ", t[:1500]))
+            except Exception as e:
+                print("=== FAIL", u, e)
+        for code in ("133690", "360750", "458730", "379800", "381170", "091160"):
+            cs = get_candles(code, 3000)
+            txt = http_get(f"https://fchart.stock.naver.com/sise.nhn?timeframe=day&requestType=0&count=1&symbol={code}", enc="euc-kr")
+            nm = re.search(r'name="([^"]*)"', txt)
+            print("=== ETF", code, nm.group(1) if nm else "", len(cs), cs[0]["d"] if cs else "", cs[-1]["c"] if cs else "")
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
         t = cfg().get("ntfy_topic", "")
