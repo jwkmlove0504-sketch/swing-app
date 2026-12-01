@@ -564,6 +564,32 @@ if __name__ == "__main__":
                     print("  sample:", re.sub(r"\s+", " ", t[max(0, i - 200):i + 300] if i >= 0 else t[:400]))
             except Exception as e:
                 print("FAIL", u, repr(e))
+    elif mode == "diag2":
+        urls = ["https://m.stock.naver.com/api/stock/005930/integration",
+                "https://m.stock.naver.com/api/stock/005930/finance/annual",
+                "https://m.stock.naver.com/api/stock/005930/finance/quarter",
+                "https://m.stock.naver.com/api/stock/005930/basic",
+                "https://m.stock.naver.com/api/stock/005930/disclosure?pageSize=5&page=1",
+                "https://m.stock.naver.com/api/stock/005930/disclosures?pageSize=5&page=1",
+                "https://api.stock.naver.com/stock/005930/disclosure?pageSize=5",
+                "https://finance.naver.com/item/news_notice.naver?code=005930",
+                "https://m.stock.naver.com/api/stocks/marketValue/KOSDAQ?page=1&pageSize=1",
+                "https://kind.krx.co.kr/disclosure/searchtotalinfo.do",
+                "https://opendart.fss.or.kr/api/list.json"]
+        for u in urls:
+            try:
+                req = urllib.request.Request(u, headers=UA)
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    b = r.read()
+                    ct = r.headers.get("Content-Type", "")
+                    enc = "cp949" if ("euc-kr" in ct.lower() or "finance.naver.com" in u) else "utf-8"
+                    t = re.sub(r"\s+", " ", b.decode(enc, errors="replace"))
+                    i = t.find("공시")
+                    print("=== OK", r.status, u, len(b), ct)
+                    print(t[:1800])
+                    if i > 1800: print("  ...공시 근처:", t[i-300:i+600])
+            except Exception as e:
+                print("=== FAIL", u, repr(e))
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
         t = cfg().get("ntfy_topic", "")
