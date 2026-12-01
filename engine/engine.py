@@ -590,6 +590,20 @@ if __name__ == "__main__":
                     if i > 1800: print("  ...공시 근처:", t[i-300:i+600])
             except Exception as e:
                 print("=== FAIL", u, repr(e))
+    elif mode == "diag3":
+        for code in ("005930", "196170"):
+            for per in ("annual", "quarter"):
+                j = json.loads(http_get(f"https://m.stock.naver.com/api/stock/{code}/finance/{per}"))
+                fi = j.get("financeInfo") or {}
+                print("===", code, per, [t["key"] + ("E" if t.get("isConsensus") == "Y" else "") for t in fi.get("trTitleList", [])])
+                for row in fi.get("rowList", []):
+                    print("   ", row["title"], {k: v.get("value") for k, v in row["columns"].items()})
+        for ps, pg in ((100, 1), (100, 3), (50, 10)):
+            try:
+                d = json.loads(http_get(f"https://m.stock.naver.com/api/stock/005930/disclosure?pageSize={ps}&page={pg}"))
+                print("=== disclosure", ps, pg, len(d), d[0]["datetime"] if d else "", d[-1]["datetime"] if d else "")
+            except Exception as e:
+                print("=== disclosure FAIL", ps, pg, e)
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
         t = cfg().get("ntfy_topic", "")
