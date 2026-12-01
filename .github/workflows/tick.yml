@@ -1,0 +1,34 @@
+name: tick
+on:
+  schedule:
+    - cron: "*/10 0-6 * * 1-5"   # 평일 09:00~15:59 KST, 10분마다
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "tick 또는 scan"
+        default: "tick"
+permissions:
+  contents: write
+concurrency:
+  group: state
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: run engine
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python engine/engine.py ${{ github.event.inputs.mode || 'tick' }}
+      - name: save state
+        run: |
+          git config user.name "swing-bot"
+          git config user.email "swing-bot@users.noreply.github.com"
+          git add docs/data
+          git diff --cached --quiet && exit 0
+          git commit -m "state $(TZ=Asia/Seoul date +%m-%d_%H:%M)"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
