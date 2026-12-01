@@ -1,6 +1,10 @@
 name: research
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "research 또는 longrun"
+        default: "research"
 permissions:
   contents: write
 concurrency:
@@ -15,12 +19,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -q numpy pandas
-      - run: python engine/research.py
+      - run: |
+          if [ "${{ github.event.inputs.mode }}" = "longrun" ]; then BT_COUNT=1550 python engine/engine.py longrun; else python engine/research.py; fi
       - name: save
         run: |
           git config user.name "swing-bot"
           git config user.email "swing-bot@users.noreply.github.com"
-          git add docs/data/research.json
+          git add docs/data/research.json || true
           git diff --cached --quiet && exit 0
           git commit -m "research $(TZ=Asia/Seoul date +%m-%d_%H:%M)"
           for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done

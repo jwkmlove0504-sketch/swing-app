@@ -583,7 +583,7 @@ def backtest():
 
     def load(u):
         try:
-            cs = get_candles(u[0], 560)
+            cs = get_candles(u[0], int(os.environ.get("BT_COUNT", "560")))
             return u, (Ind(cs) if len(cs) >= 200 else None)
         except Exception:
             return u, None
@@ -595,7 +595,7 @@ def backtest():
     idx = {}
     for sym, mkt in (("KOSPI", "KOSPI"), ("KOSDAQ", "KOSDAQ")):
         try:
-            idx[mkt] = Ind(get_candles(sym, 600))
+            idx[mkt] = Ind(get_candles(sym, int(os.environ.get("BT_COUNT", "560")) + 40))
         except Exception:
             idx[mkt] = None
 
@@ -674,6 +674,12 @@ def backtest():
         a.update(label=label, fset=fset, h1=h1["total"], h2=h2["total"], signals=sum(len(v) for v in sg.values()))
         fres.append(a)
         print(f"[필터] {label:<26} 전체 {a['total']:>6}% 앞 {a['h1']:>6}% 뒤 {a['h2']:>6}% 낙폭 {a['mdd']:>6}% 거래 {a['n']:>3} 승률 {a['win']:>5}% 신호 {a['signals']}")
+    if MODE == "longrun":
+        for fl, fset in (("필터없음", []), ("현재필터", s.get("filters", []))):
+            for br in (None, s.get("brake")):
+                a = run_portfolio(data, filtered(fset), days, s, s["stop_pct"], s["target_pct"], brake=br)
+                print(f"[6Y] {fl} 브레이크{'O' if br else 'X'} 총 {a['total']}% 연 {a['yearly'] and ''} 낙폭 {a['mdd']}% 거래 {a['n']} 승률 {a['win']}% 연도별 {a['yearly']}")
+        return
     if MODE == "brakegrid":
         sg = filtered(s.get("filters", []))
         for br in (None, (2, 5), (3, 5), (3, 10), (4, 5), (4, 10), (5, 10)):
@@ -721,6 +727,7 @@ def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cf
     if brake == "cfg":
         brake = s.get("brake")
     streak, pause_until = 0, -1
+    yearly, yr_key = {}, ("", 0)
     cash = float(s["capital"])
     slots = s["slots"]
     pos = {}
@@ -763,6 +770,10 @@ def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cf
             p["last"] = ind.c[i] if i is not None else p.get("last", p["e"])
             mv += p["last"] * p["q"]
         eq = cash + mv
+        if day[:4] != yr_key[0]:
+            if yr_key[0]:
+                yearly[yr_key[0]] = round((eq / yr_key[1] - 1) * 100, 1)
+            yr_key = (day[:4], eq)
         peak = max(peak, eq)
         mdd = min(mdd, (eq / peak - 1) * 100)
         curve.append(round(eq))
@@ -784,6 +795,8 @@ def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cf
                 pos[code] = {"e": price, "q": q, "i": i, "last": price}
                 free -= 1
     final = curve[-1] if curve else s["capital"]
+    if yr_key[0] and curve:
+        yearly[yr_key[0]] = round((curve[-1] / yr_key[1] - 1) * 100, 1)
     rets = [t["ret"] for t in trades]
     years = max(0.5, len(days) / 250)
     label = f"손절 {'-' + str(stop) + '%' if stop else '없음'} / 목표 +{target}%" + (f" / +{be_at}%부터 본전보호" if be_at else "")
@@ -795,7 +808,7 @@ def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cf
             "win": round(sum(r > 0 for r in rets) / len(rets) * 100, 1) if rets else 0,
             "avg": round(sum(rets) / len(rets), 2) if rets else 0,
             "days": round(sum(t["days"] for t in trades) / len(trades), 1) if trades else 0,
-            "why": {w: sum(t["why"] == w for t in trades) for w in ("익절", "손절", "데드크로스", "본전")}, "be_at": be_at,
+            "why": {w: sum(t["why"] == w for t in trades) for w in ("익절", "손절", "데드크로스", "본전")}, "be_at": be_at, "yearly": yearly,
             "curve": curve[::step]}
 
 
@@ -1821,7 +1834,7 @@ MODE = sys.argv[1] if len(sys.argv) > 1 else "tick"
 def _run_mode(mode):
     if False:
         pass
-    elif mode in ("backtest", "stopgrid", "maxgrid", "brakegrid"):
+    elif mode in ("backtest", "stopgrid", "maxgrid", "brakegrid", "longrun"):
         backtest()
     elif mode == "diag":
         for u in ["https://finance.naver.com/sise/sise_market_sum.nhn?sosok=0&page=1",
