@@ -219,7 +219,7 @@ def won(x):
 
 
 # ─────────────── 실시간 틱 ───────────────
-def tick(force_scan=False):
+def tick(force_scan=False, preview=False):
     s = cfg()
     now = now_kst()
     today = now.strftime("%Y%m%d")
@@ -313,7 +313,7 @@ def tick(force_scan=False):
         equity = s["capital"] + st["realized"]
         per = equity / s["slots"]
         added = []
-        for c in picks:
+        for c in ([] if preview else picks):
             if free <= 0:
                 break
             mkt_light = market.get(c["market"].lower(), {}).get("light", "yellow")
@@ -335,7 +335,7 @@ def tick(force_scan=False):
                    f"목표 {won(pos['target'])}(+{s['target_pct']}%)")
             push(title, msg, 5, ["chart_with_upwards_trend"])
             alert("buy", f"{title} — {msg}")
-        if not added:
+        if not added and not preview:
             why = "시장 신호등 빨강 — 쉬어갑니다" if "red" in lights and picks else \
                   ("빈 자리 없음 (3종목 보유 중)" if free <= 0 else "조건 맞는 종목 없음")
             alert("info", f"오늘 매수 추천 없음 · {why}")
@@ -506,5 +506,9 @@ if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "tick"
     if mode == "backtest":
         backtest()
+    elif mode == "ping":
+        push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
+    elif mode == "preview":
+        tick(force_scan=True, preview=True)
     else:
         tick(force_scan=(mode == "scan"))
