@@ -1143,7 +1143,7 @@ def q_fetch(code, name, mkt, asof=None):
         y, m = int(asof[:4]), int(asof[4:6])
         lim = f"{y - 1 if m >= 4 else y - 2}12"
         keys = [k for k in keys if k <= lim]
-    if len(keys) < 3:
+    if len(keys) < (2 if asof else 3):
         return None
     k3 = keys[-3:]
     g = lambda t, k: rows.get(t, {}).get(k)
@@ -1177,11 +1177,12 @@ def q_fetch(code, name, mkt, asof=None):
 
 
 def q_score(cands, use_analyst=True):
-    def cagr(a, b):
-        return ((b / a) ** 0.5 - 1) * 100 if a and b and a > 0 and b > 0 else None
+    def cagr(a, b, n):
+        return ((b / a) ** (1 / n) - 1) * 100 if a and b and a > 0 and b > 0 and n > 0 else None
     for d in cands:
-        d["g_sales"] = cagr(d["sales"][0], d["sales"][-1])
-        d["g_op"] = cagr(d["op"][0], d["op"][-1])
+        n = len(d["sales"]) - 1
+        d["g_sales"] = cagr(d["sales"][0], d["sales"][-1], n)
+        d["g_op"] = cagr(d["op"][0], d["op"][-1], n)
         d["g_next"] = ((d["op_e"] / d["op"][-1] - 1) * 100) if d.get("op_e") and d["op"][-1] and d["op"][-1] > 0 else None
         d["peg"] = d["per"] / d["roe"] if d.get("per") and d.get("roe") and d["roe"] > 0 else None
     F = {
@@ -1245,7 +1246,7 @@ def q_story(d):
     """투자 포인트 / 리스크 / 매수 전략 문장 (데이터 기반 규칙)"""
     pts, risks = [], []
     if d.get("g_sales") and d["g_sales"] > 10:
-        pts.append(f"최근 2년 매출이 연평균 {d['g_sales']:.0f}% 성장")
+        pts.append(f"최근 몇 년 매출이 연평균 {d['g_sales']:.0f}% 성장")
     if d.get("g_op") and d["g_op"] > 15:
         pts.append(f"영업이익 연평균 {d['g_op']:.0f}% 증가 — 이익 체력 강화")
     if d.get("g_next") and d["g_next"] > 10:
