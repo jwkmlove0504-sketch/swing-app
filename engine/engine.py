@@ -512,6 +512,15 @@ def tick(force_scan=False, preview=False):
             except Exception as e:
                 print("[우량주 오류]", e)
 
+    # 장 마감 시장 브리핑 (15:45 이후 1회)
+    if trading_day and hm >= 1545 and st["flags"].get("closebrief") != today:
+        st["flags"]["closebrief"] = today
+        jsave(path, st)
+        try:
+            market_brief("close")
+        except Exception as e:
+            print("[마감 브리핑 오류]", e)
+
     # 장 마감 요약 1회
     if trading_day and hm >= 1535 and st["flags"].get("close") != today:
         st["flags"]["close"] = today
@@ -1807,8 +1816,12 @@ def inbox_run():
                f"스윙 모델 {len(P)}/{cfg()['slots']}: {pos_txt}\n"
                f"내 계좌 보유 {len(mine)}종목 · 평가손익 {M.get('summary', {}).get('unreal', 0):+,}원\n"
                f"오늘 할 일: " + ", ".join(todo))
-        push("🌅 오늘의 브리핑", msg, 3, ["sunrise"])
         jsave(os.path.join(DOCS_DATA, "state.json"), st)
+        try:
+            market_brief("morning")
+        except Exception as e:
+            print("[아침 브리핑 오류]", e)
+        push("📋 오늘 할 일", msg, 3, ["sunrise"])
 
 
 def weekly_report():
@@ -1829,6 +1842,144 @@ def weekly_report():
            f"전략 재검증: 현재 규칙 총 {cur.get('total', '-')}% · 최대낙폭 {cur.get('mdd', '-')}%")
     push("📊 주간 리포트", msg, 3, ["bar_chart"])
     print("[주간 리포트]", msg)
+
+
+
+# ═══════════════ 시장 브리핑 (아침·장 마감) ═══════════════
+def jget(url):
+    return json.loads(http_get(url))
+
+
+def pct_s(v):
+    try:
+        return f"{float(v):+.2f}%"
+    except (TypeError, ValueError):
+        return "-"
+
+
+def market_brief(kind="close"):
+    now = now_kst()
+    B = {"kind": kind, "time": now.strftime("%Y-%m-%d %H:%M")}
+    # 국내 지수 + 투자자별 매매
+    dom = []
+    for code, nm in (("KOSPI", "코스피"), ("KOSDAQ", "코스닥")):
+        try:
+            b = jget(f"https://m.stock.naver.com/api/index/{code}/basic")
+            it = jget(f"https://m.stock.naver.com/api/index/{code}/integration")
+            hi = info_val(it.get("totalInfos"), "highPriceOf52Weeks")
+            c = fnum(b.get("closePrice"))
+            tr = jget(f"https://m.stock.naver.com/api/index/{code}/trend")
+            dom.append({"name": nm, "close": c, "chg": fnum(b.get("fluctuationsRatio")),
+                        "hi52": hi, "dd": round((c / hi - 1) * 100, 1) if c and hi else None,
+                        "foreign": fnum(str(tr.get("foreignValue", "")).replace("+", "")),
+                        "inst": fnum(str(tr.get("institutionalValue", "")).replace("+", "")),
+                        "indiv": fnum(str(tr.get("personalValue", "")).replace("+", ""))})
+        except Exception as e:
+            print("[브리핑 지수 오류]", code, e)
+    B["domestic"] = dom
+    # 미국 지수
+    us = []
+    for code, nm in ((".INX", "S&P500"), (".IXIC", "나스닥"), (".DJI", "다우")):
+        try:
+            b = jget(f"https://api.stock.naver.com/index/{code}/basic")
+            us.append({"name": nm, "close": fnum(b.get("closePrice")), "chg": fnum(b.get("fluctuationsRatio"))})
+        except Exception as e:
+            print("[브리핑 미국 오류]", code, e)
+    B["us"] = us
+    # 환율
+    try:
+        r = jget("https://m.stock.naver.com/front-api/marketIndex/productDetail?category=exchange&reutersCode=FX_USDKRW")["result"]
+        B["fx"] = {"usd": fnum(r.get("closePrice")), "chg": fnum(r.get("fluctuationsRatio"))}
+    except Exception as e:
+        print("[브리핑 환율 오류]", e)
+    # 업종·테마
+    try:
+        g = jget("https://m.stock.naver.com/api/stocks/industry?page=1&pageSize=100")["groups"]
+        g = sorted(g, key=lambda x: -(fnum(x.get("changeRate")) or 0))
+        B["ind_up"] = [{"name": x["name"], "chg": fnum(x["changeRate"]), "up": x.get("riseCount"), "n": x.get("totalCount")} for x in g[:5]]
+        B["ind_dn"] = [{"name": x["name"], "chg": fnum(x["changeRate"]), "up": x.get("riseCount"), "n": x.get("totalCount")} for x in g[-5:][::-1]]
+        B["breadth"] = {"up": sum(x.get("riseCount", 0) for x in g), "down": sum(x.get("fallCount", 0) for x in g)}
+    except Exception as e:
+        print("[브리핑 업종 오류]", e)
+    try:
+        t = jget("https://m.stock.naver.com/api/stocks/theme?page=1&pageSize=6")["groups"]
+        B["themes"] = [{"name": x["name"], "chg": fnum(x["changeRate"])} for x in t[:6]]
+    except Exception as e:
+        print("[브리핑 테마 오류]", e)
+    # 급등 종목
+    tops = []
+    for mk in ("KOSPI", "KOSDAQ"):
+        try:
+            for x in jget(f"https://m.stock.naver.com/api/stocks/up/{mk}?page=1&pageSize=4")["stocks"]:
+                tops.append({"name": x["stockName"], "code": x["itemCode"], "chg": fnum(x["fluctuationsRatio"]),
+                             "amt": x.get("accumulatedTradingValueKrwHangeul")})
+        except Exception:
+            pass
+    B["top_up"] = tops
+    # 주요 뉴스
+    try:
+        n = jget("https://m.stock.naver.com/front-api/news/category?category=mainnews&page=1&pageSize=8")["result"]
+        B["news"] = [{"t": x.get("titleFull") or x.get("title"), "o": x.get("officeName"), "d": x.get("datetime", "")[:12],
+                      "b": (x.get("body") or "")[:90], "u": f"https://n.news.naver.com/mnews/article/{x.get('officeId')}/{x.get('articleId')}"} for x in n]
+    except Exception as e:
+        print("[브리핑 뉴스 오류]", e)
+        B["news"] = []
+    # 내 관심 종목 뉴스 (모델 보유 + 내 보유 + 오늘 추천)
+    st = jload(os.path.join(DOCS_DATA, "state.json"), {})
+    M = jload(my_path(), {})
+    watch = {}
+    for x in st.get("positions", []) + M.get("positions", []) + st.get("picks", [])[:3]:
+        watch.setdefault(x["code"], x["name"])
+    sn = []
+    for code, nm in list(watch.items())[:10]:
+        try:
+            j = jget(f"https://m.stock.naver.com/api/news/stock/{code}?pageSize=2")
+            for grp in j[:2]:
+                for it in grp.get("items", [])[:1]:
+                    sn.append({"name": nm, "code": code, "t": it.get("titleFull") or it.get("title"), "o": it.get("officeName"),
+                               "d": it.get("datetime", "")[:12], "u": it.get("mobileNewsUrl")})
+        except Exception:
+            pass
+    B["stock_news"] = sn
+    # 요약 문장 (데이터 기반 규칙)
+    S = []
+    ks = next((d for d in dom if d["name"] == "코스피"), None)
+    if ks:
+        mood = "강한 상승" if ks["chg"] >= 1.5 else "상승" if ks["chg"] > 0.3 else "보합" if ks["chg"] > -0.3 else "하락" if ks["chg"] > -1.5 else "급락"
+        S.append(f"코스피 {ks['close']:,.2f} ({pct_s(ks['chg'])}) {mood}." + (f" 1년 최고점보다 {ks['dd']}% 낮은 하락장 구간." if ks.get("dd") is not None and ks["dd"] <= -20 else ""))
+        if ks.get("foreign") is not None:
+            f = ks["foreign"]
+            S.append(f"외국인 {'순매수' if f > 0 else '순매도'} {abs(f):,.0f}억, 기관 {ks['inst']:+,.0f}억, 개인 {ks['indiv']:+,.0f}억.")
+    if us:
+        S.append("미국 증시(최근 거래일): " + ", ".join(f"{u['name']} {pct_s(u['chg'])}" for u in us) + ".")
+    if B.get("fx"):
+        S.append(f"원·달러 환율 {B['fx']['usd']:,.1f}원 ({pct_s(B['fx']['chg'])}).")
+    if B.get("ind_up"):
+        S.append("강한 업종: " + ", ".join(f"{x['name']}({pct_s(x['chg'])})" for x in B["ind_up"][:3]) +
+                 " / 약한 업종: " + ", ".join(f"{x['name']}({pct_s(x['chg'])})" for x in B.get("ind_dn", [])[:3]) + ".")
+    lights = {k: v.get("light") for k, v in (st.get("market") or {}).items()}
+    act = []
+    if "red" in lights.values():
+        act.append("시장 신호등 빨강 → 스윙 신규 매수는 쉬고, 보유 종목 손절 규칙만 지키기")
+    elif "green" in lights.values():
+        act.append("시장 신호등 초록 → 14:20 이후 매수 신호 확인")
+    else:
+        act.append("시장 신호등 노랑 → 신호가 나와도 비중을 줄여 신중하게")
+    L = jload(os.path.join(DOCS_DATA, "long.json"), {})
+    dips = [c["name"].replace("TIGER ", "") for c in L.get("core", []) if c.get("level", 0) >= 20]
+    if dips:
+        act.append("코어 ETF 추가 매수 기회: " + ", ".join(dips) + " (고점 대비 −20% 이상)")
+    if st.get("paused"):
+        act.append("연속 손절 브레이크 작동 중 → 새 매수 쉬기")
+    B["summary"], B["actions"] = S, act
+    path = os.path.join(DOCS_DATA, "brief.json")
+    old = jload(path, {})
+    old[kind] = B
+    old["latest"] = kind
+    jsave(path, old)
+    title = "🌅 아침 시장 브리핑" if kind == "morning" else "📰 장 마감 브리핑"
+    push(title, " ".join(S[:3]) + "\n👉 " + " / ".join(act), 3, ["newspaper"])
+    print("[브리핑]", kind, S, act)
 
 
 MODE = sys.argv[1] if len(sys.argv) > 1 else "tick"
@@ -1957,6 +2108,8 @@ def _run_mode(mode):
                 print("=== OK", u, len(t)); print(re.sub(r"\s+", " ", t[:900]))
             except Exception as e:
                 print("=== FAIL", u, e)
+    elif mode in ("brief", "brief_morning"):
+        market_brief("morning" if mode == "brief_morning" else "close")
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
         t = cfg().get("ntfy_topic", "")

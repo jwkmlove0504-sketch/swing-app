@@ -89,6 +89,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
   <div class="hero"><div class="k">총 자산 (300만 원 시작)</div><div class="v" id="eq">-</div><div class="s" id="eqs">-</div>
    <div class="row"><div>실현 손익<b id="real">-</b></div><div>평가 손익<b id="unreal">-</b></div><div>승률<b id="wr">-</b></div></div></div>
   <div class="lights" id="lights"></div>
+  <div class="card" id="briefcard" style="display:none;margin-top:10px" onclick="openBrief()"></div>
   <h2>보유 종목 <small id="slotinfo"></small></h2>
   <div id="pos"></div>
   <h2>최근 알림 <small>푸시로도 옵니다</small></h2>
@@ -179,6 +180,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
    <li>매수 직후 <b>손절가</b>와 <b>목표가</b>를 카카오 자동매도(수익률 팔기 등)에 입력 — 값은 홈 화면 카드에 있습니다.</li>
    <li>🟠 <b>데드크로스</b> 알림이 오면 직접 매도 (자동 설정으로는 안 걸림)</li>
    <li>실제 체결가가 조금 달라도 괜찮습니다. 앱은 "모범 포트폴리오"로 같은 규칙을 계속 따라갑니다.</li></ol></div>
+  <div class="card"><b>📰 시장 브리핑</b><ul><li>평일 08:50 아침 브리핑, 15:50 무렵 장 마감 브리핑이 알림으로 옵니다.</li><li>홈 화면 브리핑 카드를 누르면 지수·외국인/기관 매매·미국 증시·환율·업종·테마·뉴스·내 종목 뉴스를 볼 수 있어요.</li></ul></div>
   <div class="card"><b>🔔 알림 받기 (ntfy)</b>
    <ul><li>ntfy 앱 설치 → <b>+</b> → 전달받은 채널 이름 입력 → 구독</li>
    <li>평일 장중 약 10분 간격으로 감시합니다. (무료 서버라 몇 분 늦을 수 있어요)</li></ul></div>
@@ -213,15 +215,36 @@ document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.quer
 const RAW='https://raw.githubusercontent.com/jwkmlove0504-sketch/swing-app/main/';// 배포 시 raw.githubusercontent 주소가 들어감
 async function get1(u){const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
 async function getj(u){const L=[get1(u)];if(RAW)L.push(get1(RAW+'docs/'+u));const R=(await Promise.allSettled(L)).filter(x=>x.status==='fulfilled').map(x=>x.value);
- if(!R.length)throw new Error('no data');return R.sort((a,b)=>((b.updated||b.time||'')>(a.updated||a.time||'')?1:-1))[0]}
+ if(!R.length)throw new Error('no data');const tk=o=>o.updated||o.time||(o.close&&o.close.time)||(o.morning&&o.morning.time)||'';return R.sort((a,b)=>(tk(b)>tk(a)?1:-1))[0]}
 async function load(manual){
  try{ST=await getj('data/state.json');$('#errbox').innerHTML=''}catch(e){$('#errbox').innerHTML='<div class="err">아직 데이터가 없습니다. 첫 실행 후(평일 장중) 자동으로 채워집니다.</div>';ST=null}
  try{BT=await getj('data/backtest.json')}catch(e){BT=null}
  try{LG=await getj('data/long.json')}catch(e){LG=null}
  try{QQ=await getj('data/quality.json')}catch(e){QQ=null}
  try{MY=await getj('data/my.json')}catch(e){MY=null}
+ try{BR=await getj('data/brief.json')}catch(e){BR=null}
  draw();if(manual)$('#upd').style.opacity=.4,setTimeout(()=>$('#upd').style.opacity=1,300)}
-let LG=null,QQ=null,MY=null;
+let LG=null,QQ=null,MY=null,BR=null;
+function curBrief(){if(!BR)return null;const a=BR.morning,b=BR.close;if(a&&b)return a.time>b.time?a:b;return a||b}
+function drawBrief(){const B=curBrief(),el=$('#briefcard');if(!B){el.style.display='none';return}el.style.display='';
+ el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b>${B.kind==='morning'?'🌅 아침 시장 브리핑':'📰 장 마감 브리핑'}</b><span class="mut" style="font-size:12px">${B.time.slice(5)} ›</span></div>
+ <div class="pt" style="font-size:13.5px;padding-top:8px">${(B.summary||[]).slice(0,2).join(' ')}</div>${(B.actions||[]).length?`<div class="banner y" style="margin:8px 0 0">👉 ${B.actions[0]}</div>`:''}`}
+function openBrief(){const B=curBrief();if(!B)return;const D=B.domestic||[],U=B.us||[];
+ const tbl=(rows,cols)=>`<table class="tbl">${rows}</table>`;
+ $('#repin').innerHTML=`<button class="back" onclick="closeRep()">← 돌아가기</button>
+ <div class="hero" style="margin-top:8px"><div class="k">${B.kind==='morning'?'아침 시장 브리핑':'장 마감 브리핑'} · ${B.time}</div><div class="v" style="font-size:22px">오늘의 시장</div>
+ <div class="s" style="line-height:1.6">${(B.summary||[]).join('<br>')}</div></div>
+ <h2>👉 오늘 이렇게 대응하세요</h2><div class="card">${(B.actions||[]).map(a=>`<div class="pt">• ${a}</div>`).join('')}</div>
+ <h2>국내 지수</h2><div class="card" style="padding:6px 12px"><table class="tbl"><tr><th>지수</th><th>종가</th><th>등락</th><th>1년 고점 대비</th></tr>${D.map(d=>`<tr><td>${d.name}</td><td>${d.close?.toLocaleString()}</td><td>${sg(d.chg,2)}</td><td>${sg(d.dd)}</td></tr>`).join('')}</table></div>
+ <h2>투자자별 매매 <small>억원</small></h2><div class="card" style="padding:6px 12px"><table class="tbl"><tr><th>시장</th><th>외국인</th><th>기관</th><th>개인</th></tr>${D.map(d=>`<tr><td>${d.name}</td>${[d.foreign,d.inst,d.indiv].map(v=>`<td class="${v>0?'up':v<0?'dn':''}">${v==null?'-':(v>0?'+':'')+Math.round(v).toLocaleString()}</td>`).join('')}</tr>`).join('')}</table></div>
+ <h2>해외 · 환율</h2><div class="kv" style="margin-top:0">${U.map(u=>`<div><span>${u.name}</span><b>${u.close?.toLocaleString()} ${sg(u.chg,2)}</b></div>`).join('')}${B.fx?`<div><span>원·달러 환율</span><b>${B.fx.usd?.toLocaleString()}원 ${sg(B.fx.chg,2)}</b></div>`:''}</div>
+ <h2>강한 업종 · 약한 업종 ${B.breadth?`<small>상승 ${B.breadth.up} · 하락 ${B.breadth.down}종목</small>`:''}</h2><div class="card" style="padding:4px 14px">${(B.ind_up||[]).map(x=>`<div class="li"><span>🔺 ${x.name}</span><span>${sg(x.chg,2)}</span></div>`).join('')}${(B.ind_dn||[]).map(x=>`<div class="li"><span>🔻 ${x.name}</span><span>${sg(x.chg,2)}</span></div>`).join('')}</div>
+ <h2>뜨거운 테마</h2><div class="chips">${(B.themes||[]).map(t=>`<span class="chip">${t.name} ${sg(t.chg,1)}</span>`).join('')}</div>
+ <h2>급등 종목 <small>추격 매수 주의</small></h2><div class="card" style="padding:4px 14px">${(B.top_up||[]).map(x=>`<div class="li"><span>${x.name}</span><span>${sg(x.chg,1)} <span class="mut" style="font-size:12px">${x.amt||''}</span></span></div>`).join('')||'<div class="li mut">-</div>'}</div>
+ <h2>주요 뉴스</h2><div class="card" style="padding:4px 14px">${(B.news||[]).map(n=>`<a class="li" style="color:inherit;text-decoration:none;display:block" href="${n.u}" target="_blank"><b>${n.t}</b><div class="mut" style="font-size:12px;margin-top:3px">${n.o} · ${n.d.slice(4,6)}.${n.d.slice(6,8)} ${n.d.slice(8,10)}:${n.d.slice(10,12)}</div></a>`).join('')||'<div class="li mut">-</div>'}</div>
+ <h2>내 종목·추천 종목 뉴스</h2><div class="card" style="padding:4px 14px">${(B.stock_news||[]).map(n=>`<a class="li" style="color:inherit;text-decoration:none;display:block" href="${n.u}" target="_blank"><span class="kb" style="margin:0 6px 0 0">${n.name}</span><b>${n.t}</b><div class="mut" style="font-size:12px;margin-top:3px">${n.o||''}</div></a>`).join('')||'<div class="li mut">관련 뉴스 없음</div>'}</div>
+ <p class="note">아침(평일 08:50)과 장 마감(15:50 무렵)에 자동으로 만들어집니다. 뉴스는 네이버 증권 주요 뉴스이고, 요약 문장은 숫자 데이터로 자동 작성한 것입니다.</p>`;
+ $('#rep').classList.add('on');$('#rep').scrollTop=0;history.pushState({rep:1},'')}
 const INBOX='https://ntfy.sh/swing-in-a3a64dee39fe';
 const KIND={swing:'스윙',quality:'우량주',etf:'ETF'};
 document.querySelectorAll('#hseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#hseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#h-my').style.display=b.dataset.h==='my'?'':'none';$('#h-model').style.display=b.dataset.h==='model'?'':'none'});
@@ -279,7 +302,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261201234236';
+const VERSION='20261202002430';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -331,7 +354,7 @@ function openRep(code,src){const d=repFor(code,src);if(!d)return;const isQ=!!d.s
  $('#rep').classList.add('on');$('#rep').scrollTop=0;history.pushState({rep:1},'')}
 function closeRep(){$('#rep').classList.remove('on')}
 window.addEventListener('popstate',()=>closeRep());
-function draw(){ if(ST)drawHome(),drawPicks(),drawHist(); drawBT(); drawLong(); drawQ(); drawQchg(); drawMy(); drawBanner()}
+function draw(){ if(ST)drawHome(),drawPicks(),drawHist(); drawBT(); drawLong(); drawQ(); drawQchg(); drawMy(); drawBanner(); drawBrief()}
 function drawBanner(){let h='';if(ST){const now=new Date(Date.now()+9*3600e3),hm=now.getUTCHours()*100+now.getUTCMinutes(),wd=now.getUTCDay();
  if(ST.updated&&wd>=1&&wd<=5&&hm>=1010&&hm<=1540){const last=new Date(ST.updated.replace(' ','T')+':00+09:00');if(Date.now()-last>70*60e3)h+=`<div class="banner red">⚠️ 감시가 ${Math.round((Date.now()-last)/60e3)}분째 갱신되지 않았어요. 잠시 후 다시 확인하세요.</div>`}
  if(ST.paused)h+=`<div class="banner y">⏸ 연속 손절 브레이크 작동 중 — 며칠 새 매수를 쉽니다 (검증된 규칙).</div>`}$('#errbox').innerHTML=h}
