@@ -538,6 +538,13 @@ if __name__ == "__main__":
                 print("FAIL", u, repr(e))
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
+        t = cfg().get("ntfy_topic", "")
+        try:
+            r = http_get(f"https://ntfy.sh/{t}/json?poll=1&since=2h")
+            print("[ntfy 서버에 저장된 메시지]", t, r.count("\n"), "건")
+            print(r[-600:])
+        except Exception as e:
+            print("[ntfy 확인 실패]", e)
     elif mode == "preview":
         tick(force_scan=True, preview=True)
     else:
