@@ -506,6 +506,21 @@ if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "tick"
     if mode == "backtest":
         backtest()
+    elif mode == "diag":
+        for u in ["https://finance.naver.com/sise/sise_market_sum.nhn?sosok=0&page=1",
+                  "https://finance.naver.com/sise/sise_market_sum.naver?sosok=0&page=1",
+                  "https://fchart.stock.naver.com/sise.nhn?timeframe=day&requestType=0&count=3&symbol=005930",
+                  "https://m.stock.naver.com/api/stocks/marketValue/KOSPI?page=1&pageSize=5"]:
+            try:
+                req = urllib.request.Request(u, headers=UA)
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    b = r.read()
+                    print("OK", r.status, u, len(b))
+                    t = b.decode("cp949", errors="replace")
+                    i = t.find("code=")
+                    print("  sample:", re.sub(r"\s+", " ", t[max(0, i - 200):i + 300] if i >= 0 else t[:400]))
+            except Exception as e:
+                print("FAIL", u, repr(e))
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
     elif mode == "preview":
