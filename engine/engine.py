@@ -29,7 +29,8 @@ def cfg():
     c = {"capital": 3000000, "slots": 3, "stop_pct": 7, "target_pct": 20,
          "min_amount_eok": 20, "min_price": 1000, "universe_pages": 10, "gc_days": 3,
          "drawdown_pct": 20, "max_rebound_pct": 25, "vol_ratio": 1.5, "scan_hm": 1420,
-         "app_url": ""}
+         "app_url": "", "filters": ["earn", "debt", "disc", "value"],
+         "max_debt": 200, "max_per": 30, "max_pbr": 5, "disc_days": 90}
     try:
         c.update(json.load(open(CONFIG, encoding="utf-8")))
     except Exception:
@@ -103,6 +104,9 @@ def get_universe(pages):
                 code, name = x.get("itemCode", ""), (x.get("stockName") or "").strip()
                 if x.get("stockEndType", "stock") != "stock" or not re.fullmatch(r"\d{6}", code):
                     continue
+                if (x.get("tradeStopType") or {}).get("name", "TRADING") != "TRADING" or \
+                        x.get("tradableStatus", "tradable") != "tradable":
+                    continue
                 if code in seen or excluded(name):
                     continue
                 seen.add(code)
@@ -116,6 +120,105 @@ def get_universe(pages):
 def excluded(name):
     n = name.upper()
     return any(w in n for w in ETF_WORDS) or bool(re.search(r"(우|우B|우C|\(전환\))$", name))
+
+
+# ─────────────── 재무·공시 필터 ───────────────
+BAD_WORDS = ("유상증자", "전환사채", "신주인수권부사채", "교환사채", "감자", "관리종목", "투자주의환기",
+             "불성실공시", "횡령", "배임", "감사의견", "상장적격성", "회생", "파산", "상장폐지", "매매거래정지")
+FILTER_NAMES = {"earn": "흑자(실적)", "debt": "부채비율", "disc": "악재 공시", "value": "PER·PBR"}
+
+
+def fnum(v):
+    try:
+        v = str(v).replace(",", "").strip()
+        return None if v in ("", "-", "N/A") else float(v)
+    except ValueError:
+        return None
+
+
+def get_fin(code, period):
+    """반환: (실적 확정 기간 키 목록[오름차순], {항목: {키: 값}})"""
+    j = json.loads(http_get(f"https://m.stock.naver.com/api/stock/{code}/finance/{period}"))
+    fi = j.get("financeInfo") or {}
+    keys = sorted(t["key"] for t in fi.get("trTitleList", []) if t.get("isConsensus") != "Y")
+    rows = {r["title"]: {k: fnum(v.get("value")) for k, v in r["columns"].items()} for r in fi.get("rowList", [])}
+    return keys, rows
+
+
+def get_disc(code, since="00000000", max_pages=1):
+    out = []
+    for page in range(1, max_pages + 1):
+        try:
+            d = json.loads(http_get(f"https://m.stock.naver.com/api/stock/{code}/disclosure?pageSize=100&page={page}"))
+        except Exception:
+            break
+        if not d:
+            break
+        for x in d:
+            out.append((x.get("datetime", "")[:10].replace("-", ""), x.get("title", "")))
+        if out[-1][0] < since:
+            break
+    return out
+
+
+def bad_disc(disc, end_day, days):
+    start = (datetime.strptime(end_day, "%Y%m%d") - timedelta(days=days)).strftime("%Y%m%d")
+    hits = []
+    for d, t in disc:
+        if start <= d <= end_day and any(w in t for w in BAD_WORDS) and "무상" not in t:
+            hits.append(re.sub(r"^\S+\(주\)\s*", "", t))
+    return hits
+
+
+def judge(s, op, ni, debt, per, pbr, bad):
+    """필터별 탈락 사유 목록"""
+    f = set(s.get("filters", []))
+    why = []
+    if "earn" in f and (op is None or ni is None or op <= 0 or ni <= 0):
+        why.append("적자 또는 실적 없음")
+    if "debt" in f and debt is not None and debt > s["max_debt"]:
+        why.append(f"부채비율 {debt:.0f}%")
+    if "value" in f:
+        if per is None or per <= 0 or per > s["max_per"]:
+            why.append("PER 높음" if per and per > 0 else "PER 계산 불가(적자)")
+        if pbr is not None and pbr > s["max_pbr"]:
+            why.append(f"PBR {pbr:.1f}배")
+    if "disc" in f and bad:
+        why.append("악재 공시: " + bad[0][:30])
+    return why
+
+
+def fund_live(code, price, s):
+    keys, rows = get_fin(code, "quarter")
+    last = keys[-4:]
+    def tsum(t):
+        vals = [rows.get(t, {}).get(k) for k in last]
+        return sum(vals) if last and None not in vals else None
+    op, ni, eps4 = tsum("영업이익"), tsum("당기순이익"), tsum("EPS")
+    debt = rows.get("부채비율", {}).get(keys[-1]) if keys else None
+    bps = rows.get("BPS", {}).get(keys[-1]) if keys else None
+    per = price / eps4 if eps4 and eps4 > 0 else None
+    pbr = price / bps if bps and bps > 0 else None
+    today = now_kst().strftime("%Y%m%d")
+    bad = bad_disc(get_disc(code), today, s["disc_days"])
+    info = {"per": round(per, 1) if per else None, "pbr": round(pbr, 2) if pbr else None,
+            "debt": round(debt) if debt is not None else None, "op4q": op, "bad": bad[:2]}
+    return judge(s, op, ni, debt, per, pbr, bad), info
+
+
+def fund_hist(ann, disc, day, price, s):
+    keys, rows = ann
+    y, m = int(day[:4]), int(day[4:6])
+    fy = f"{y - 1 if m >= 4 else y - 2}12"
+    ks = [k for k in keys if k <= fy]
+    if not ks:
+        return judge(s, None, None, None, None, None, [])
+    k = ks[-1]
+    g = lambda t: rows.get(t, {}).get(k)
+    eps, bps = g("EPS"), g("BPS")
+    per = price / eps if eps and eps > 0 else None
+    pbr = price / bps if bps and bps > 0 else None
+    return judge(s, g("영업이익"), g("당기순이익"), g("부채비율"), per, pbr, bad_disc(disc, day, s["disc_days"]))
 
 
 # ─────────────── 지표 ───────────────
@@ -313,8 +416,8 @@ def tick(force_scan=False, preview=False):
     # 하루 1번 스캔 + 매수 추천
     if force_scan or (trading_day and hm >= s["scan_hm"] and st["flags"].get("scan") != today):
         st["flags"]["scan"] = today
-        picks, watch = scan(s)
-        st["picks"], st["watch"] = picks, watch
+        picks, watch, rejected = scan(s)
+        st["picks"], st["watch"], st["rejected"] = picks, watch, rejected
         st["last_scan"] = now.strftime("%Y-%m-%d %H:%M")
         lights = [market.get("kospi", {}).get("light"), market.get("kosdaq", {}).get("light")]
         held = {p["code"] for p in st["positions"]}
@@ -357,7 +460,8 @@ def tick(force_scan=False, preview=False):
             lines = [f"{p['name']} {p.get('pct', 0):+.1f}%" for p in st["positions"]]
             push("📋 오늘 마감 요약", " · ".join(lines) + f" | 누적 실현 {st['realized']:+,}원", 3, ["clipboard"])
 
-    st["settings"] = {k: s[k] for k in ("capital", "slots", "stop_pct", "target_pct")}
+    st["settings"] = {k: s[k] for k in ("capital", "slots", "stop_pct", "target_pct", "filters",
+                                         "max_debt", "max_per", "max_pbr", "disc_days")}
     st["updated"] = now.strftime("%Y-%m-%d %H:%M")
     jsave(path, st)
     print("[완료]", st["updated"], "보유", len(st["positions"]), "추천", len(st["picks"]))
@@ -385,7 +489,25 @@ def scan(s):
                 (picks if r[0] == "strong" else watch).append(r[1])
     picks.sort(key=lambda x: -x["score"])
     watch.sort(key=lambda x: -x["score"])
-    return picks[:15], watch[:15]
+    picks, watch = picks[:30], watch[:20]
+    rejected = []
+    if s.get("filters"):
+        def fcheck(c):
+            try:
+                why, info = fund_live(c["code"], c["price"], s)
+            except Exception as e:
+                why, info = ["재무 정보 조회 실패"], {}
+            c.update(info)
+            return c, why
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            res_p = list(ex.map(fcheck, picks))
+            res_w = list(ex.map(fcheck, watch))
+        picks = [c for c, w in res_p if not w]
+        watch = [c for c, w in res_w if not w]
+        rejected = [{"code": c["code"], "name": c["name"], "price": c["price"], "why": w, "kind": k}
+                    for k, lst in (("매수신호", res_p), ("관심", res_w)) for c, w in lst if w]
+        print(f"[재무 필터] 통과 {len(picks)}+{len(watch)}, 탈락 {len(rejected)}")
+    return picks[:15], watch[:15], rejected[:30]
 
 
 # ─────────────── 백테스트 ───────────────
@@ -437,6 +559,60 @@ def backtest():
         days = sorted({d for _, ind in data.values() for d in ind.d[125:]})
     print(f"[백테스트] 신호 {sum(len(v) for v in sig_by_day.values())}개, {len(days)}거래일")
 
+    # 재무·공시 필터 (당시 기준 데이터로 판정)
+    sig_codes = sorted({c for v in sig_by_day.values() for _, c, _ in v})
+    first_day = days[0] if days else "00000000"
+    since = (datetime.strptime(first_day, "%Y%m%d") - timedelta(days=s["disc_days"] + 5)).strftime("%Y%m%d")
+    fund = {}
+
+    def fload(code):
+        try:
+            return code, get_fin(code, "annual"), get_disc(code, since, 8)
+        except Exception:
+            return code, None, []
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for code, ann, disc in ex.map(fload, sig_codes):
+            fund[code] = (ann, disc)
+    print(f"[백테스트] 재무·공시 {len(fund)}종목 수집")
+    reasons = {}
+    for day, lst in sig_by_day.items():
+        for _, code, i in lst:
+            ann, disc = fund.get(code, (None, []))
+            price = data[code][1].c[i]
+            reasons[(day, code)] = fund_hist(ann, disc, day, price, {**s, "filters": list(FILTER_NAMES)}) if ann else ["재무 정보 없음"]
+
+    def filtered(fset):
+        if not fset:
+            return sig_by_day
+        tags = {"earn": "적자", "debt": "부채", "value": "PER", "disc": "악재"}
+        want = [tags[f] for f in fset]
+        out = {}
+        for day, lst in sig_by_day.items():
+            keep = []
+            for x in lst:
+                why = reasons.get((day, x[1]), [])
+                if any(w.startswith(t) or (t == "PER" and w.startswith("PBR")) or (t == "적자" and w == "재무 정보 없음") for w in why for t in want):
+                    continue
+                keep.append(x)
+            if keep:
+                out[day] = keep
+        return out
+
+    half = len(days) // 2
+    variants = [("차트만 (재무 필터 없음)", []), ("+ 흑자 기업만", ["earn"]), ("+ 흑자 + 부채비율", ["earn", "debt"]),
+                ("+ 흑자 + 부채 + 악재공시 제외", ["earn", "debt", "disc"]), ("+ 전부 (PER·PBR 포함)", ["earn", "debt", "disc", "value"]),
+                ("악재공시 제외만", ["disc"])]
+    fres = []
+    for label, fset in variants:
+        sg = filtered(fset)
+        a = run_portfolio(data, sg, days, s, s["stop_pct"], s["target_pct"])
+        h1 = run_portfolio(data, sg, days[:half], s, s["stop_pct"], s["target_pct"])
+        h2 = run_portfolio(data, sg, days[half:], s, s["stop_pct"], s["target_pct"])
+        a.update(label=label, fset=fset, h1=h1["total"], h2=h2["total"], signals=sum(len(v) for v in sg.values()))
+        fres.append(a)
+        print(f"[필터] {label:<26} 전체 {a['total']:>6}% 앞 {a['h1']:>6}% 뒤 {a['h2']:>6}% 낙폭 {a['mdd']:>6}% 거래 {a['n']:>3} 승률 {a['win']:>5}% 신호 {a['signals']}")
+    sig_by_day = filtered(s.get("filters", []))
+
     if MODE == "stopgrid":
         return stopgrid(data, sig_by_day, days, s)
     combos = []
@@ -446,7 +622,8 @@ def backtest():
     combos.sort(key=lambda r: -r["total"])
     res = {"time": now_kst().strftime("%Y-%m-%d %H:%M"), "stocks": len(data),
            "period": f"{days[0][:4]}.{days[0][4:6]} ~ {days[-1][:4]}.{days[-1][4:6]}" if days else "",
-           "current": {"stop": s["stop_pct"], "target": s["target_pct"]}, "combos": combos,
+           "current": {"stop": s["stop_pct"], "target": s["target_pct"], "filters": s.get("filters", [])},
+           "combos": combos, "filters": fres,
            "secs": round(time.time() - t0)}
     jsave(os.path.join(DOCS_DATA, "backtest.json"), res)
     for r in combos[:6]:
