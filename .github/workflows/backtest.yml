@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: python engine/engine.py backtest
+      - run: python engine/engine.py longtest || true
+      - run: python engine/engine.py qcheck || true
       - name: save
         run: |
           git config user.name "swing-bot"

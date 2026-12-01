@@ -195,16 +195,19 @@ async function load(manual){
  try{QQ=await getj('data/quality.json')}catch(e){QQ=null}
  draw();if(manual)$('#upd').style.opacity=.4,setTimeout(()=>$('#upd').style.opacity=1,300)}
 let LG=null,QQ=null;
-const VERSION='__VER__';
-async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&VERSION!=='__VER__'&&v!==VERSION)location.reload()}catch(e){}}
+const VERSION='20261201230317';
+async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
 const eok=v=>v==null?'-':Math.round(v).toLocaleString('ko-KR');
 const capTxt=v=>v==null?'':(v>=10000?(v/10000).toFixed(1)+'조':Math.round(v).toLocaleString()+'억');
+function median(a){if(!a.length)return 0;a=[...a].sort((x,y)=>x-y);const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2}
 function opTxt(m){if(m==null)return'-';return m>=4.5?'강력매수':m>=3.5?'매수':m>=2.5?'중립':'매도'}
 function drawQ(){if(!QQ){$('#qhead').textContent='첫 분석은 평일 10:30 이후에 나옵니다';return}
  const P=QQ.picks||[];$('#qhead').textContent=`${P.length}종목 선정`;$('#qsub').textContent=`${QQ.universe}종목 분석 · ${QQ.updated} 갱신 · 종목을 누르면 리포트`;
- const C=QQ.check;if(C&&C.top&&C.top.length){$('#qcheck').style.display='';$('#qcheck').innerHTML=`<b>검증: 1년 전(${dd(C.asof)}) 같은 방식으로 골랐다면?</b><div class="kv"><div><span>추천 10종목 평균</span><b>${sg(C.top_avg)}</b></div><div><span>코스피</span><b>${sg(C.kospi)}</b></div></div><div class="note" style="margin:8px 0 0">분석 대상 전체 평균 ${sg(C.all_avg)} · 당시엔 애널리스트·수급 정보 없이 실적·가격만으로 계산. 1번의 검증이라 참고용입니다.</div>`}
+ const C=QQ.check;if(C&&C.top&&C.top.length){$('#qcheck').style.display='';$('#qcheck').innerHTML=`<b>검증: 1년 전(${dd(C.asof)}) 같은 방식으로 골랐다면?</b><div class="kv"><div><span>추천 10종목 평균</span><b>${sg(C.top_avg)}</b></div><div><span>코스피</span><b>${sg(C.kospi)}</b></div>
+ <div><span>추천 10종목 중앙값</span><b>${sg(median(C.top.map(t=>t.ret).filter(v=>v!=null)))}</b></div><div><span>오른 종목 / 내린 종목</span><b>${C.top.filter(t=>t.ret>0).length} / ${C.top.filter(t=>t.ret<=0).length}</b></div></div>
+ <div class="pt" style="font-size:12.5px">${C.top.map(t=>`${t.name} ${sg(t.ret,0)}`).join(' · ')}</div><div class="note" style="margin:8px 0 0">분석 대상 전체 평균 ${sg(C.all_avg)} · 당시엔 애널리스트·수급 정보 없이 실적·가격만으로 계산. 1번의 검증이라 참고용입니다.</div>`}
  $('#qlist').innerHTML=P.map(d=>`<div class="card" onclick="openRep('${d.code}')"><div class="qc"><div class="rank">${d.rank}</div><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:16px">${d.name}</div>
   <div class="mut" style="font-size:12px;margin-top:2px">${d.market} · 시총 ${capTxt(d.cap)} · ${d.upside!=null?'목표가까지 '+(d.upside>0?'+':'')+d.upside+'%':''}</div></div>
   <div style="text-align:right"><div class="score" style="width:auto;height:auto;padding:6px 10px;font-size:18px">${d.total}</div></div></div>
