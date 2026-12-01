@@ -611,6 +611,21 @@ def backtest():
         a.update(label=label, fset=fset, h1=h1["total"], h2=h2["total"], signals=sum(len(v) for v in sg.values()))
         fres.append(a)
         print(f"[필터] {label:<26} 전체 {a['total']:>6}% 앞 {a['h1']:>6}% 뒤 {a['h2']:>6}% 낙폭 {a['mdd']:>6}% 거래 {a['n']:>3} 승률 {a['win']:>5}% 신호 {a['signals']}")
+    if MODE == "maxgrid":
+        rows = []
+        for fl, fset in (("필터없음", []), ("악재공시만", ["disc"]), ("흑자+부채+공시", ["earn", "debt", "disc"])):
+            sg = filtered(fset)
+            for slots in (1, 2, 3, 4, 5):
+                for stop in (4, 5):
+                    ss = {**s, "slots": slots}
+                    a = run_portfolio(data, sg, days, ss, stop, 20)
+                    h1 = run_portfolio(data, sg, days[:half], ss, stop, 20)
+                    h2 = run_portfolio(data, sg, days[half:], ss, stop, 20)
+                    rows.append((a["total"], fl, slots, stop, h1["total"], h2["total"], a["mdd"], a["n"], a["win"]))
+        rows.sort(reverse=True)
+        for r in rows:
+            print(f"[MAX] {r[1]:<10} {r[2]}종목 손절-{r[3]}% 전체 {r[0]:>6}% 앞 {r[4]:>6}% 뒤 {r[5]:>6}% 낙폭 {r[6]:>6}% 거래 {r[7]:>3} 승률 {r[8]}%")
+        return
     sig_by_day = filtered(s.get("filters", []))
 
     if MODE == "stopgrid":
@@ -724,7 +739,7 @@ def stopgrid(data, sig_by_day, days, s):
 MODE = sys.argv[1] if len(sys.argv) > 1 else "tick"
 if __name__ == "__main__":
     mode = MODE
-    if mode in ("backtest", "stopgrid"):
+    if mode in ("backtest", "stopgrid", "maxgrid"):
         backtest()
     elif mode == "diag":
         for u in ["https://finance.naver.com/sise/sise_market_sum.nhn?sosok=0&page=1",
