@@ -367,6 +367,8 @@ def tick(force_scan=False, preview=False):
                            "chg": round((ind.c[i] / ind.c[i - 1] - 1) * 100, 2), "date": ind.d[i]}
         except Exception as e:
             market[key] = {"light": "yellow", "error": str(e)}
+    if all("error" in m for m in market.values()) and now.weekday() < 5:
+        health_alert("market", "지수 시세를 받지 못했습니다 (네이버 데이터 오류 가능)")
     trading_day = any(m.get("date") == today for m in market.values())
     st["market"] = market
     st["trading_day"] = trading_day
@@ -421,6 +423,8 @@ def tick(force_scan=False, preview=False):
     if force_scan or (trading_day and hm >= s["scan_hm"] and st["flags"].get("scan") != today):
         st["flags"]["scan"] = today
         picks, watch, rejected = scan(s)
+        if SCAN_N.get("n", 1) == 0:
+            health_alert("universe", "종목 목록을 받지 못해 오늘 스캔이 비었습니다 (네이버 데이터 주소 변경 가능)")
         st["picks"], st["watch"], st["rejected"] = picks, watch, rejected
         st["last_scan"] = now.strftime("%Y-%m-%d %H:%M")
         for c in picks:
@@ -438,7 +442,27 @@ def tick(force_scan=False, preview=False):
         equity = s["capital"] + st["realized"]
         per = equity / s["slots"]
         added = []
-        for c in ([] if preview else picks):
+        br = s.get("brake")
+        paused = False
+        if br:
+            streak = 0
+            for h in st["history"]:
+                if h["reason"] == "손절":
+                    streak += 1
+                else:
+                    break
+            if streak >= br[0]:
+                pu = st["flags"].get("pause_until")
+                if not pu:
+                    d0 = datetime.strptime(st["history"][0]["out"], "%Y%m%d")
+                    pu = (d0 + timedelta(days=int(br[1] * 7 / 5) + 1)).strftime("%Y%m%d")
+                    st["flags"]["pause_until"] = pu
+                    push("⏸ 연속 손절 브레이크", f"{streak}번 연속 손절 → {pu[4:6]}/{pu[6:]}까지 새 매수를 쉽니다 (검증 결과 반영)", 4, ["pause_button"])
+                paused = today <= pu
+            else:
+                st["flags"].pop("pause_until", None)
+        st["paused"] = paused
+        for c in ([] if (preview or paused) else picks):
             if free <= 0:
                 break
             mkt_light = market.get(c["market"].lower(), {}).get("light", "yellow")
@@ -464,6 +488,16 @@ def tick(force_scan=False, preview=False):
             why = "시장 신호등 빨강 — 쉬어갑니다" if "red" in lights and picks else \
                   ("빈 자리 없음 (3종목 보유 중)" if free <= 0 else "조건 맞는 종목 없음")
             alert("info", f"오늘 매수 추천 없음 · {why}")
+
+    # 내 계좌: 수신함 처리 + 보유 감시 (우량주 매도 판단은 하루 1번)
+    if in_session:
+        try:
+            full = st["flags"].get("myfull") != today and hm >= 1040
+            if full:
+                st["flags"]["myfull"] = today
+            my_run(full=full, hm=hm)
+        except Exception as e:
+            print("[내 계좌 오류]", e)
 
     # 장기투자: 거래일 10시 이후 하루 1번 (매달 첫 실행 때 적립)
     if trading_day and hm >= 1000 and not force_scan:
@@ -492,8 +526,12 @@ def tick(force_scan=False, preview=False):
     print("[완료]", st["updated"], "보유", len(st["positions"]), "추천", len(st["picks"]))
 
 
+SCAN_N = {}
+
+
 def scan(s):
     uni = get_universe(s["universe_pages"])
+    SCAN_N["n"] = len(uni)
     print(f"[스캔] {len(uni)}종목")
     picks, watch = [], []
 
@@ -679,7 +717,9 @@ def backtest():
         print(r["label"], r["total"], r["mdd"], r["n"], r["win"])
 
 
-def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake=None):
+def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cfg"):
+    if brake == "cfg":
+        brake = s.get("brake")
     streak, pause_until = 0, -1
     cash = float(s["capital"])
     slots = s["slots"]
@@ -1309,6 +1349,21 @@ def q_story(d):
     return d
 
 
+QBAD = {}
+
+
+def fail_reason(d):
+    if any(v is None or v <= 0 for v in d["op"][-1:] + d["ni"][-1:]):
+        return "최근 결산 적자 전환"
+    if any(v is None or v <= 0 for v in d["op"] + d["ni"]):
+        return "최근 3년 중 적자 발생"
+    if d["debt"] is not None and d["debt"] > 150:
+        return f"부채비율 {d['debt']:.0f}%로 상승"
+    if not d["above200"] and d["dd"] < -35:
+        return f"추세 붕괴 (200일선 아래, 고점 대비 {d['dd']:.0f}%)"
+    return None
+
+
 def quality_scan(asof=None):
     s = cfg()
     uni = get_universe(4)   # 시장별 시총 상위 약 200종목
@@ -1346,6 +1401,9 @@ def quality_scan(asof=None):
         return d
     with ThreadPoolExecutor(max_workers=6) as ex:
         top = list(ex.map(e, top))
+    for d in top:
+        if d.get("bad"):
+            QBAD[d["code"]] = d["bad"][0]
     top = [d for d in top if not d.get("bad")]
     q_score(top, use_analyst=True)
     for d in top:
@@ -1355,16 +1413,53 @@ def quality_scan(asof=None):
 
 def quality_run():
     top, data = quality_scan()
-    picks = top[:10]
+    path = os.path.join(DOCS_DATA, "quality.json")
+    old = jload(path, {})
+    prev = [p["code"] for p in old.get("picks", [])]
+    prev_name = {p["code"]: p["name"] for p in old.get("picks", [])}
+    rank = {d["code"]: i + 1 for i, d in enumerate(top)}
+    byc = {d["code"]: d for d in top}
+    dall = {d["code"]: d for d in data}
+    keep, out = [], []
+    for c in prev:                      # 기존 추천은 상위 20위 안이면 유지 (잦은 교체 방지)
+        if c in rank and rank[c] <= 20:
+            keep.append(c)
+            continue
+        if c in QBAD:
+            why = "악재 공시: " + QBAD[c][:28]
+        elif c in rank:
+            why = f"점수 순위 하락 ({rank[c]}위)"
+        elif c in dall:
+            why = fail_reason(dall[c]) or "점수 순위 하락 (상위 60 밖)"
+        else:
+            why = "데이터 확인 불가 (시총 5,000억 미만 등)"
+        out.append({"code": c, "name": prev_name.get(c, c), "why": why})
+    added = []
+    for d in top:
+        if len(keep) >= 10:
+            break
+        if d["code"] not in keep:
+            keep.append(d["code"])
+            added.append(d["name"])
+    picks = sorted([byc[c] for c in keep if c in byc], key=lambda d: -d["total"])
     for r, d in enumerate(picks, 1):
         d["rank"] = r
-    out = {"updated": now_kst().strftime("%Y-%m-%d %H:%M"), "universe": len(data), "picks": picks,
-           "more": [{k: d.get(k) for k in ("code", "name", "price", "total", "market")} for d in top[10:30]]}
-    old = jload(os.path.join(DOCS_DATA, "quality.json"), {})
-    if old.get("check"):
-        out["check"] = old["check"]
-    jsave(os.path.join(DOCS_DATA, "quality.json"), out)
-    print("[우량주] TOP10:", [(d["name"], d["total"]) for d in picks])
+        d["since"] = (old.get("since", {}) or {}).get(d["code"], now_kst().strftime("%Y%m%d"))
+    res = {"updated": now_kst().strftime("%Y-%m-%d %H:%M"), "universe": len(data), "picks": picks,
+           "more": [{k: d.get(k) for k in ("code", "name", "price", "total", "market")} for d in top if d["code"] not in keep][:20],
+           "since": {d["code"]: d["since"] for d in picks}, "check": old.get("check"),
+           "changes": old.get("changes", [])}
+    if prev and (out or added):
+        res["changes"].insert(0, {"d": now_kst().strftime("%Y-%m-%d"), "in": added, "out": out})
+        res["changes"] = res["changes"][:30]
+        msg = []
+        if added:
+            msg.append("편입: " + ", ".join(added))
+        if out:
+            msg.append("제외: " + ", ".join(f"{o['name']}({o['why']})" for o in out))
+        push("🔄 우량주 추천 변경", " · ".join(msg), 4, ["arrows_counterclockwise"])
+    jsave(path, res)
+    print("[우량주] TOP10:", [(d["name"], d["total"]) for d in picks], "편입", added, "제외", out)
 
 
 def quality_check():
@@ -1451,10 +1546,282 @@ def reports_for(items, s, kind="swing"):
     return out
 
 
+
+# ═══════════════ 내 계좌 (앱에서 입력한 실제 매매) ═══════════════
+MY_PATH = None
+
+
+def my_path():
+    return os.path.join(DOCS_DATA, "my.json")
+
+
+def stock_name(code):
+    try:
+        txt = http_get(f"https://fchart.stock.naver.com/sise.nhn?timeframe=day&requestType=0&count=1&symbol={code}", enc="euc-kr")
+        m = re.search(r'name="([^"]*)"', txt)
+        return m.group(1).replace("&amp;", "&") if m else code
+    except Exception:
+        return code
+
+
+def process_inbox(M):
+    topic = cfg().get("inbox_topic")
+    if not topic:
+        return 0
+    since = M.get("last_id") or "all"
+    try:
+        txt = http_get(f"https://ntfy.sh/{topic}/json?poll=1&since={since}")
+    except Exception as e:
+        print("[수신함 오류]", e)
+        return 0
+    n = 0
+    seen = set(M.setdefault("seen", []))
+    for line in txt.splitlines():
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if ev.get("event") != "message":
+            continue
+        M["last_id"] = ev.get("id")
+        try:
+            a = json.loads(ev.get("message", "{}"))
+        except ValueError:
+            continue
+        cid = str(a.get("id", ev.get("id")))
+        if cid in seen:
+            continue
+        seen.add(cid)
+        M["seen"].append(cid)
+        act = a.get("act")
+        try:
+            if act == "buy":
+                code = re.sub(r"\D", "", str(a["code"]))[:6].zfill(6)
+                M["positions"].append({"id": cid, "code": code, "name": a.get("name") or stock_name(code),
+                                       "kind": a.get("kind", "swing"), "price": float(a["price"]), "qty": float(a["qty"]),
+                                       "date": a.get("date") or now_kst().strftime("%Y-%m-%d")})
+            elif act == "sell":
+                pos = next((p for p in M["positions"] if p["id"] == a.get("pid")), None)
+                if pos:
+                    q = min(float(a.get("qty") or pos["qty"]), pos["qty"])
+                    sp = float(a["price"])
+                    pnl = (sp - pos["price"]) * q - sp * q * COST
+                    M["trades"].insert(0, {"id": cid, "code": pos["code"], "name": pos["name"], "kind": pos["kind"],
+                                           "buy": pos["price"], "sell": sp, "qty": q, "in": pos["date"],
+                                           "out": a.get("date") or now_kst().strftime("%Y-%m-%d"),
+                                           "pnl": round(pnl), "ret": round((sp / pos["price"] - 1 - COST) * 100, 2)})
+                    M["realized"] = M.get("realized", 0) + round(pnl)
+                    pos["qty"] -= q
+                    if pos["qty"] <= 1e-9:
+                        M["positions"] = [p for p in M["positions"] if p["id"] != pos["id"]]
+            elif act == "del":
+                tid = a.get("target")
+                t = next((x for x in M["trades"] if x["id"] == tid), None)
+                if t:
+                    M["realized"] = M.get("realized", 0) - t["pnl"]
+                M["positions"] = [p for p in M["positions"] if p["id"] != tid]
+                M["trades"] = [x for x in M["trades"] if x["id"] != tid]
+            elif act == "setting":
+                M.setdefault("settings", {}).update({k: v for k, v in a.items() if k in ("monthly", "goal")})
+            n += 1
+        except Exception as e:
+            print("[수신함 처리 오류]", a, e)
+    M["seen"] = M["seen"][-300:]
+    return n
+
+
+def long_sell_check(pos, rep, qrows):
+    """보유 우량주 매도 판단: [(등급, 문장)]"""
+    out = []
+    keys, rows = qrows
+    if keys:
+        op_last = rows.get("영업이익", {}).get(keys[-1])
+        if op_last is not None and op_last < 0:
+            out.append(("sell", f"최근 분기({keys[-1][:4]}.{keys[-1][4:]}) 영업적자 전환 → 매도 검토"))
+        if len(keys) >= 5:
+            a, b = rows.get("영업이익", {}).get(keys[-1]), rows.get("영업이익", {}).get(keys[-5])
+            if a is not None and b and b > 0 and a / b - 1 <= -0.3:
+                out.append(("warn", f"분기 영업이익이 1년 전보다 {(a / b - 1) * 100:.0f}% 감소 → 다음 분기도 줄면 비중 축소"))
+    if rep.get("bad"):
+        out.append(("sell", "악재 공시: " + rep["bad"][0][:30] + " → 내용 확인 후 매도 검토"))
+    if not rep["above200"] and rep["dd"] < -35:
+        out.append(("warn", f"추세 붕괴 (200일선 아래, 고점 대비 {rep['dd']:.0f}%) → 비중 축소 검토"))
+    gain = (rep["price"] / pos["price"] - 1) * 100
+    if rep.get("target") and rep["price"] >= rep["target"] and gain > 30:
+        out.append(("take", f"증권사 평균 목표주가 도달 (+{gain:.0f}%) → 1/3 차익실현 고려"))
+    if gain >= 100:
+        out.append(("take", f"수익 +{gain:.0f}% → 절반 매도로 원금 회수 고려"))
+    return out
+
+
+def update_my(M, s, full=False, hm=0):
+    """보유 시세 갱신 + 매도 알림. full=True면 우량주 매도 판단까지(하루 1번)"""
+    today = now_kst().strftime("%Y%m%d")
+    flags = M.setdefault("flags", {})
+    for p in M["positions"]:
+        try:
+            ind = Ind(get_candles(p["code"], 130))
+        except Exception:
+            continue
+        i = len(ind.c) - 1
+        px = ind.c[i]
+        p["cur"], p["pct"] = px, round((px / p["price"] - 1) * 100, 2)
+        p["value"] = round(px * p["qty"])
+        prev = (p.get("status"), p.get("level"))
+        p["status"], p["level"] = "보유", "ok"
+        key = lambda t: f"{p['id']}-{t}"
+        if p["kind"] == "swing":
+            stop, tgt = p["price"] * (1 - s["stop_pct"] / 100), p["price"] * (1 + s["target_pct"] / 100)
+            p["stop"], p["target"] = round(stop), round(tgt)
+            if px <= stop:
+                p["status"], p["level"] = "손절가 도달", "sell"
+                if not flags.get(key("stop")):
+                    flags[key("stop")] = today
+                    push(f"🔴 내 종목 손절: {p['name']}", f"현재 {px:,.0f}원 ({p['pct']:+.1f}%) · 손절가 {stop:,.0f}원 이탈 → 매도하세요", 5, ["warning"])
+            elif px >= tgt:
+                p["status"], p["level"] = "목표가 도달", "take"
+                if not flags.get(key("tgt")):
+                    flags[key("tgt")] = today
+                    push(f"🟢 내 종목 익절: {p['name']}", f"현재 {px:,.0f}원 ({p['pct']:+.1f}%) · 목표가 도달 → 매도하세요", 5, ["moneybag"])
+            elif ind.dead(i):
+                p["status"], p["level"] = "데드크로스", "sell"
+                if hm >= 1510 and not flags.get(key("dead")):
+                    flags[key("dead")] = today
+                    push(f"🟠 내 종목 데드크로스: {p['name']}", f"{p['pct']:+.1f}% · 추세가 꺾였어요 → 매도하세요", 5, ["warning"])
+            elif ind.ma5[i] < ind.ma20[i]:
+                p["status"], p["level"] = "주의: 5일선 < 20일선", "warn"
+        elif p["kind"] == "quality" and full:
+            try:
+                rep = build_report(p["code"], p["name"], "", "quality")
+                qr = get_fin(p["code"], "quarter")
+            except Exception as e:
+                print("[우량주 점검 오류]", p["name"], e)
+                continue
+            if not rep:
+                continue
+            sig = long_sell_check(p, rep, qr)
+            p["checks"] = [t for _, t in sig]
+            p["status"], p["level"] = ("매도 검토", "sell") if any(g == "sell" for g, _ in sig) else \
+                (("일부 차익실현", "take") if any(g == "take" for g, _ in sig) else
+                 (("주의", "warn") if sig else ("보유 유지 (실적·추세 이상 없음)", "ok")))
+            M.setdefault("reports", {})[p["code"]] = rep
+            for g, t in sig:
+                k = key(t[:12])
+                if not flags.get(k):
+                    flags[k] = today
+                    em = {"sell": "🔴", "warn": "🟠", "take": "🟢"}[g]
+                    push(f"{em} 보유 우량주 점검: {p['name']}", t, 4 if g != "sell" else 5, ["mag"])
+            last_q = qr[0][-1] if qr[0] else None
+            if last_q and p.get("last_q") and last_q != p["last_q"]:
+                a = qr[1].get("영업이익", {}).get(last_q)
+                b = qr[1].get("영업이익", {}).get(qr[0][-5]) if len(qr[0]) >= 5 else None
+                yoy = f"{(a / b - 1) * 100:+.0f}%" if a is not None and b and b > 0 else "-"
+                push(f"📢 실적 발표: {p['name']}", f"{last_q[:4]}.{last_q[4:]} 분기 영업이익 {a:,.0f}억 (1년 전 대비 {yoy})", 4, ["loudspeaker"])
+            p["last_q"] = last_q
+        elif p["kind"] == "quality":
+            if prev[0]:
+                p["status"], p["level"] = prev
+            else:
+                p["status"], p["level"] = "점검 대기 (매일 10:40 실적·추세 점검)", "ok"
+    # 요약
+    cost = sum(p["price"] * p["qty"] for p in M["positions"])
+    val = sum(p.get("value", p["price"] * p["qty"]) for p in M["positions"])
+    M["summary"] = {"cost": round(cost), "value": round(val), "unreal": round(val - cost), "realized": M.get("realized", 0),
+                    "by_kind": {k: round(sum(p.get("value", 0) for p in M["positions"] if p["kind"] == k)) for k in ("swing", "quality", "etf")}}
+    # 월별 실현손익
+    mon = {}
+    for t in M["trades"]:
+        m = t["out"][:7]
+        mon[m] = mon.get(m, 0) + t["pnl"]
+    M["monthly_pnl"] = dict(sorted(mon.items())[-12:])
+
+
+def my_run(full=False, hm=0):
+    s = cfg()
+    M = jload(my_path(), {})
+    for k, v in (("positions", []), ("trades", []), ("realized", 0)):
+        M.setdefault(k, v)
+    n = process_inbox(M)
+    update_my(M, s, full, hm)
+    M["updated"] = now_kst().strftime("%Y-%m-%d %H:%M")
+    jsave(my_path(), M)
+    print(f"[내 계좌] 입력 {n}건 처리, 보유 {len(M['positions'])}")
+    return M
+
+
+# ═══════════════ 점검 · 브리핑 ═══════════════
+def health_alert(key, msg):
+    hp = os.path.join(DOCS_DATA, "health.json")
+    H = jload(hp, {})
+    today = now_kst().strftime("%Y%m%d")
+    if H.get(key) == today:
+        return
+    H[key] = today
+    H.setdefault("log", []).insert(0, {"t": now_kst().strftime("%m-%d %H:%M"), "m": msg})
+    H["log"] = H["log"][:30]
+    jsave(hp, H)
+    push("⚠️ 앱 점검 필요", msg, 5, ["rotating_light"])
+
+
+def light_txt(l):
+    return {"green": "🟢매수가능", "yellow": "🟡신중", "red": "🔴쉬기"}.get(l, "🟡신중")
+
+
+def inbox_run():
+    now = now_kst()
+    hm = now.hour * 100 + now.minute
+    M = my_run(full=False, hm=hm)
+    st = jload(os.path.join(DOCS_DATA, "state.json"), {})
+    # 감시 멈춤 점검 (평일 장중인데 1시간 10분 넘게 갱신 없음)
+    if now.weekday() < 5 and 1010 <= hm <= 1530 and st.get("updated"):
+        last = datetime.strptime(st["updated"], "%Y-%m-%d %H:%M").replace(tzinfo=KST)
+        if (now - last).total_seconds() > 70 * 60:
+            health_alert("stale", f"장중 감시가 {int((now - last).total_seconds() // 60)}분째 멈춰 있어요. GitHub 실행이 지연되거나 오류일 수 있습니다.")
+    # 아침 브리핑 (평일 08:30~09:20, 하루 1번)
+    flags = st.setdefault("flags", {})
+    today = now.strftime("%Y%m%d")
+    if now.weekday() < 5 and 830 <= hm <= 920 and flags.get("brief") != today:
+        flags["brief"] = today
+        mk = st.get("market", {})
+        P = st.get("positions", [])
+        pos_txt = " · ".join(f"{p['name']} {p.get('pct', 0):+.1f}%" for p in P) or "없음"
+        mine = M.get("positions", [])
+        todo = ["14:20 이후 매수 신호 확인"]
+        if now.day <= 7 and jload(os.path.join(DOCS_DATA, "long.json"), {}).get("flags", {}).get("month") != now.strftime("%Y%m"):
+            todo.append("이번 달 장기 적립")
+        msg = (f"시장(어제 종가): 코스피 {light_txt(mk.get('kospi', {}).get('light'))} · 코스닥 {light_txt(mk.get('kosdaq', {}).get('light'))}\n"
+               f"스윙 모델 {len(P)}/{cfg()['slots']}: {pos_txt}\n"
+               f"내 계좌 보유 {len(mine)}종목 · 평가손익 {M.get('summary', {}).get('unreal', 0):+,}원\n"
+               f"오늘 할 일: " + ", ".join(todo))
+        push("🌅 오늘의 브리핑", msg, 3, ["sunrise"])
+        jsave(os.path.join(DOCS_DATA, "state.json"), st)
+
+
+def weekly_report():
+    now = now_kst()
+    wk = (now - timedelta(days=7)).strftime("%Y%m%d")
+    st = jload(os.path.join(DOCS_DATA, "state.json"), {})
+    H = [h for h in st.get("history", []) if h.get("out", "") >= wk]
+    wins = sum(1 for h in H if h["pnl"] > 0)
+    M = jload(my_path(), {})
+    T = [t for t in M.get("trades", []) if t["out"].replace("-", "") >= wk]
+    bt = jload(os.path.join(DOCS_DATA, "backtest.json"), {})
+    cur = next((c for c in bt.get("combos", []) if c.get("stop") == cfg()["stop_pct"] and c.get("target") == cfg()["target_pct"]), {})
+    q = jload(os.path.join(DOCS_DATA, "quality.json"), {})
+    ch = [c for c in q.get("changes", []) if c["d"].replace("-", "") >= wk]
+    msg = (f"스윙 모델: 매도 {len(H)}회 (수익 {wins}회) · 실현 {sum(h['pnl'] for h in H):+,}원 · 누적 {st.get('realized', 0):+,}원\n"
+           f"내 계좌: 매도 {len(T)}회 · 실현 {sum(t['pnl'] for t in T):+,}원 · 누적 {M.get('realized', 0):+,}원\n"
+           f"우량주 추천 변경 {len(ch)}회\n"
+           f"전략 재검증: 현재 규칙 총 {cur.get('total', '-')}% · 최대낙폭 {cur.get('mdd', '-')}%")
+    push("📊 주간 리포트", msg, 3, ["bar_chart"])
+    print("[주간 리포트]", msg)
+
+
 MODE = sys.argv[1] if len(sys.argv) > 1 else "tick"
-if __name__ == "__main__":
-    mode = MODE
-    if mode in ("backtest", "stopgrid", "maxgrid", "brakegrid"):
+def _run_mode(mode):
+    if False:
+        pass
+    elif mode in ("backtest", "stopgrid", "maxgrid", "brakegrid"):
         backtest()
     elif mode == "diag":
         for u in ["https://finance.naver.com/sise/sise_market_sum.nhn?sosok=0&page=1",
@@ -1548,6 +1915,12 @@ if __name__ == "__main__":
         quality_run()
     elif mode == "qcheck":
         quality_check()
+    elif mode == "inbox":
+        inbox_run()
+    elif mode == "my":
+        my_run(full=True, hm=1100)
+    elif mode == "weekly":
+        weekly_report()
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
         t = cfg().get("ntfy_topic", "")
@@ -1561,3 +1934,16 @@ if __name__ == "__main__":
         tick(force_scan=True, preview=True)
     else:
         tick(force_scan=(mode == "scan"))
+
+
+
+if __name__ == "__main__":
+    import traceback
+    mode = MODE
+    try:
+        _run_mode(mode)
+    except Exception as e:
+        traceback.print_exc()
+        health_alert("crash-" + mode, f"'{mode}' 실행 중 오류: {str(e)[:120]}")
+
+

@@ -14,5 +14,10 @@
   "monthly": 250000,
   "core_pct": 85,
   "trend_n": 1
- }
+ },
+ "inbox_topic": "swing-in-a3a64dee39fe",
+ "brake": [
+  3,
+  10
+ ]
 }

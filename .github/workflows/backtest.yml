@@ -19,6 +19,7 @@ jobs:
       - run: python engine/engine.py backtest
       - run: python engine/engine.py longtest || true
       - run: python engine/engine.py qcheck || true
+      - run: python engine/engine.py weekly || true
       - name: save
         run: |
           git config user.name "swing-bot"
