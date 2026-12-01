@@ -1935,6 +1935,28 @@ def _run_mode(mode):
         my_run(full=True, hm=1100)
     elif mode == "weekly":
         weekly_report()
+    elif mode == "diag6":
+        urls = ["https://m.stock.naver.com/api/index/KOSPI/basic",
+                "https://m.stock.naver.com/api/index/KOSPI/integration",
+                "https://m.stock.naver.com/api/index/KOSPI/trend",
+                "https://api.stock.naver.com/index/.INX/basic",
+                "https://api.stock.naver.com/index/.IXIC/basic",
+                "https://m.stock.naver.com/front-api/marketIndex/productDetail?category=exchange&reutersCode=FX_USDKRW",
+                "https://m.stock.naver.com/api/news/mainnews?page=1&pageSize=5",
+                "https://m.stock.naver.com/api/news/list?category=mainnews&page=1&pageSize=5",
+                "https://m.stock.naver.com/front-api/news/category?category=mainnews&page=1&pageSize=5",
+                "https://m.stock.naver.com/api/news/stock/005930?pageSize=3",
+                "https://m.stock.naver.com/api/stocks/up/KOSPI?page=1&pageSize=3",
+                "https://m.stock.naver.com/api/stocks/industry?page=1&pageSize=3",
+                "https://m.stock.naver.com/api/stocks/theme?page=1&pageSize=3",
+                "https://finance.naver.com/sise/sise_group.naver?type=upjong",
+                "https://m.stock.naver.com/front-api/news/list?category=flashnews&page=1&pageSize=5"]
+        for u in urls:
+            try:
+                t = http_get(u, enc="cp949" if "finance.naver.com" in u else "utf-8")
+                print("=== OK", u, len(t)); print(re.sub(r"\s+", " ", t[:900]))
+            except Exception as e:
+                print("=== FAIL", u, e)
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
         t = cfg().get("ntfy_topic", "")
