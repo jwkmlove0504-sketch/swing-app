@@ -609,7 +609,8 @@ def backtest():
                 continue
             day = ind.d[i]
             li = ix.pos.get(day) if ix else None
-            if light_of(ix, li) == "red":
+            lt = light_of(ix, li)
+            if lt == "red" or (os.environ.get("BT_STRICT") and lt != "green"):
                 continue
             sig_by_day.setdefault(day, []).append((d["score"], code, i))
     ref = idx.get("KOSPI")
