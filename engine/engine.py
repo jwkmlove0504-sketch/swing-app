@@ -980,6 +980,9 @@ def xirr(flows):
     return (lo + hi) / 2
 
 
+PICKLOG = []
+
+
 def long_backtest():
     lc = lcfg()
     print("[장기 검증] 시세 수집")
@@ -1035,6 +1038,8 @@ def long_backtest():
                 if mode == "trend":
                     at = {k: v.pos.get(day) for k, v in inds.items() if v.pos.get(day) is not None}
                     pick, _ = rank_trends({k: inds[k] for k in at}, names, None, lc["trend_n"], at)
+                if mode == "trend":
+                    PICKLOG.append((day, [names.get(c, c) for c in pick]))
                 t_amt = amt * (100 - lc["core_pct"]) / 100 if pick else 0
                 c_amt = amt - t_amt + cash
                 cash = 0
@@ -1070,6 +1075,12 @@ def long_backtest():
                 r = run("trend")
                 print(f"[GRID] 코어 {cp}% 트렌드 {tn}개: 원금 {r['principal']:,} → {r['value']:,} ({r['ret']}%) 연 {r['irr']}% 낙폭 {r['mdd']}%")
         lc.clear(); lc.update(base)
+        seen_m = {}
+        for d, pk in PICKLOG:
+            seen_m[d] = pk
+        print("[PICKS] 트렌드 선택된 달", sum(1 for v in seen_m.values() if v), "/", len(seen_m))
+        for d in sorted(seen_m)[::6]:
+            print("[PICKS]", d, seen_m[d])
         return
     res = {"time": now_kst().strftime("%Y-%m-%d %H:%M"), "period": f"{months[0][:4]}.{months[0][4:6]} ~ {days[-1][:4]}.{days[-1][4:6]}",
            "monthly": lc["monthly"], "rows": []}
