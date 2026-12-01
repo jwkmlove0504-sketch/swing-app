@@ -1062,6 +1062,15 @@ def long_backtest():
         return {"principal": principal, "value": round(val), "ret": round((val / principal - 1) * 100, 1),
                 "irr": round(xirr(flows) * 100, 1), "mdd": round(mdd, 1)}
 
+    if MODE == "longgrid":
+        base = dict(lc)
+        for cp in (50, 70, 85):
+            for tn in (1, 2, 3):
+                lc.clear(); lc.update(base, core_pct=cp, trend_n=tn)
+                r = run("trend")
+                print(f"[GRID] 코어 {cp}% 트렌드 {tn}개: 원금 {r['principal']:,} → {r['value']:,} ({r['ret']}%) 연 {r['irr']}% 낙폭 {r['mdd']}%")
+        lc.clear(); lc.update(base)
+        return
     res = {"time": now_kst().strftime("%Y-%m-%d %H:%M"), "period": f"{months[0][:4]}.{months[0][4:6]} ~ {days[-1][:4]}.{days[-1][4:6]}",
            "monthly": lc["monthly"], "rows": []}
     for mode, label in (("nasdaq", "나스닥100만 적립"), ("core", "리치맘 코어 3종 적립"),
@@ -1151,7 +1160,7 @@ if __name__ == "__main__":
             print("=== ETF", code, nm.group(1) if nm else "", len(cs), cs[0]["d"] if cs else "", cs[-1]["c"] if cs else "")
     elif mode == "long":
         long_tick(force=True)
-    elif mode == "longtest":
+    elif mode in ("longtest", "longgrid"):
         long_backtest()
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
