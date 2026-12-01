@@ -85,6 +85,9 @@ def get_candles(symbol, count=500):
     return out
 
 
+CAP = {}   # 종목코드 → 시가총액(억원)
+
+
 def get_universe(pages):
     """시가총액 상위 종목 (네이버 모바일 증권 API). pages = 시장별 50종목 단위"""
     res, seen = [], set()
@@ -110,6 +113,7 @@ def get_universe(pages):
                 if code in seen or excluded(name):
                     continue
                 seen.add(code)
+                CAP[code] = fnum(x.get("marketValue"))
                 res.append((code, name, mkt))
                 got += 1
             if got >= want:
@@ -1290,8 +1294,11 @@ def quality_scan(asof=None):
             return q_fetch(u[0], u[1], u[2], asof)
         except Exception:
             return None
+    uni = [u for u in uni if (CAP.get(u[0]) or 0) >= 5000]   # 시총 5,000억 이상
     with ThreadPoolExecutor(max_workers=8) as ex:
         data = [d for d in ex.map(f, uni) if d]
+    for d in data:
+        d["cap"] = CAP.get(d["code"])
     cands = [d for d in data if q_passes(d)]
     print(f"[우량주] 데이터 {len(data)} → 기본조건 통과 {len(cands)}")
     if asof:
