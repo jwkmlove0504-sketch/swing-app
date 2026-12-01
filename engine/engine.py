@@ -428,6 +428,8 @@ def backtest():
                 continue
             sig_by_day.setdefault(day, []).append((d["score"], code, i))
     ref = idx.get("KOSPI")
+    if not data:
+        raise RuntimeError("시세 데이터를 받지 못했습니다")
     if ref and len(ref.d) > 200:
         first = sorted(ind.d[125] for _, ind in data.values() if len(ind.d) > 125)[len(data) // 2]
         days = [d for d in ref.d if d >= first]
@@ -435,6 +437,8 @@ def backtest():
         days = sorted({d for _, ind in data.values() for d in ind.d[125:]})
     print(f"[백테스트] 신호 {sum(len(v) for v in sig_by_day.values())}개, {len(days)}거래일")
 
+    if MODE == "stopgrid":
+        return stopgrid(data, sig_by_day, days, s)
     combos = []
     for stop in (5, 7, 10, None):
         for target in (10, 15, 20, 25):
@@ -449,7 +453,7 @@ def backtest():
         print(r["label"], r["total"], r["mdd"], r["n"], r["win"])
 
 
-def run_portfolio(data, sig_by_day, days, s, stop, target):
+def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None):
     cash = float(s["capital"])
     slots = s["slots"]
     pos = {}
@@ -465,12 +469,17 @@ def run_portfolio(data, sig_by_day, days, s, stop, target):
             if i is None or i <= p["i"]:
                 continue
             ex, why = None, None
-            if stop is not None and ind.l[i] <= p["e"] * (1 - stop / 100):
-                ex, why = min(ind.o[i], p["e"] * (1 - stop / 100)), "손절"
+            sp = p["e"] * (1 - stop / 100) if stop is not None else None
+            if p.get("be"):
+                sp = max(sp or 0, p["e"])
+            if sp is not None and ind.l[i] <= sp:
+                ex, why = min(ind.o[i], sp), ("손절" if sp < p["e"] else "본전")
             elif ind.h[i] >= p["e"] * (1 + target / 100):
                 ex, why = p["e"] * (1 + target / 100), "익절"
             elif ind.dead(i):
                 ex, why = ind.c[i], "데드크로스"
+            if not ex and be_at and ind.h[i] >= p["e"] * (1 + be_at / 100):
+                p["be"] = True
             if ex:
                 cash += ex * p["q"] * (1 - COST)
                 trades.append({"ret": (ex / p["e"] - 1 - COST) * 100, "days": i - p["i"], "why": why})
@@ -504,7 +513,7 @@ def run_portfolio(data, sig_by_day, days, s, stop, target):
     final = curve[-1] if curve else s["capital"]
     rets = [t["ret"] for t in trades]
     years = max(0.5, len(days) / 250)
-    label = f"손절 {'-' + str(stop) + '%' if stop else '없음'} / 목표 +{target}%"
+    label = f"손절 {'-' + str(stop) + '%' if stop else '없음'} / 목표 +{target}%" + (f" / +{be_at}%부터 본전보호" if be_at else "")
     step = max(1, len(curve) // 60)
     return {"label": label, "stop": stop, "target": target,
             "total": round((final / s["capital"] - 1) * 100, 1),
@@ -513,13 +522,32 @@ def run_portfolio(data, sig_by_day, days, s, stop, target):
             "win": round(sum(r > 0 for r in rets) / len(rets) * 100, 1) if rets else 0,
             "avg": round(sum(rets) / len(rets), 2) if rets else 0,
             "days": round(sum(t["days"] for t in trades) / len(trades), 1) if trades else 0,
-            "why": {w: sum(t["why"] == w for t in trades) for w in ("익절", "손절", "데드크로스")},
+            "why": {w: sum(t["why"] == w for t in trades) for w in ("익절", "손절", "데드크로스", "본전")}, "be_at": be_at,
             "curve": curve[::step]}
 
 
+def stopgrid(data, sig_by_day, days, s):
+    half = len(days) // 2
+    rows = []
+    variants = [(st, tg, None) for st in (3, 4, 5, 6, 7, 8, 10, None) for tg in (15, 20, 25)]
+    variants += [(5, 20, 10), (5, 25, 10), (7, 20, 10), (5, 20, 7), (4, 20, 10), (6, 20, 10)]
+    for st, tg, be in variants:
+        a = run_portfolio(data, sig_by_day, days, s, st, tg, be)
+        h1 = run_portfolio(data, sig_by_day, days[:half], s, st, tg, be)
+        h2 = run_portfolio(data, sig_by_day, days[half:], s, st, tg, be)
+        a.pop("curve", None)
+        a["h1"], a["h2"] = h1["total"], h2["total"]
+        rows.append(a)
+        print(f"{a['label']:<32} 전체 {a['total']:>6}% 앞 {a['h1']:>6}% 뒤 {a['h2']:>6}% 낙폭 {a['mdd']:>6}% 거래 {a['n']:>3} 승률 {a['win']:>5}% 평균 {a['avg']:>5}% {a['why']}")
+    rows.sort(key=lambda r: -r["total"])
+    jsave(os.path.join(DOCS_DATA, "stopgrid.json"), {"time": now_kst().strftime("%Y-%m-%d %H:%M"),
+          "period": f"{days[0]} ~ {days[-1]}", "half": days[half], "rows": rows})
+
+
+MODE = sys.argv[1] if len(sys.argv) > 1 else "tick"
 if __name__ == "__main__":
-    mode = sys.argv[1] if len(sys.argv) > 1 else "tick"
-    if mode == "backtest":
+    mode = MODE
+    if mode in ("backtest", "stopgrid"):
         backtest()
     elif mode == "diag":
         for u in ["https://finance.naver.com/sise/sise_market_sum.nhn?sosok=0&page=1",
