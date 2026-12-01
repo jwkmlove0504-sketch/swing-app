@@ -1173,6 +1173,21 @@ if __name__ == "__main__":
         long_tick(force=True)
     elif mode in ("longtest", "longgrid"):
         long_backtest()
+    elif mode == "diag5":
+        for u in ["https://m.stock.naver.com/api/stock/005930/basic",
+                  "https://m.stock.naver.com/api/stock/005930/overview",
+                  "https://m.stock.naver.com/api/stock/005930/companyInfo",
+                  "https://m.stock.naver.com/api/stock/005930/industry",
+                  "https://m.stock.naver.com/api/stock/005930/integration"]:
+            try:
+                t = http_get(u)
+                j = json.loads(t)
+                print("=== OK", u, len(t))
+                if isinstance(j, dict):
+                    for k, v in j.items():
+                        print("   ", k, ":", re.sub(r"\s+", " ", json.dumps(v, ensure_ascii=False))[:400])
+            except Exception as e:
+                print("=== FAIL", u, e)
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
         t = cfg().get("ntfy_topic", "")
