@@ -1085,7 +1085,7 @@ def long_backtest():
     res = {"time": now_kst().strftime("%Y-%m-%d %H:%M"), "period": f"{months[0][:4]}.{months[0][4:6]} ~ {days[-1][:4]}.{days[-1][4:6]}",
            "monthly": lc["monthly"], "rows": []}
     for mode, label in (("nasdaq", "나스닥100만 적립"), ("core", "리치맘 코어 3종 적립"),
-                        ("trend", f"코어 {lc['core_pct']}% + 트렌드 {100 - lc['core_pct']}% (추천)")):
+                        ("trend", f"코어 {lc['core_pct']}% + 트렌드 {100 - lc['core_pct']}% (적용)")):
         r = run(mode)
         r["label"] = label
         res["rows"].append(r)

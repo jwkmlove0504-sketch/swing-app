@@ -9,5 +9,10 @@
   "earn",
   "debt",
   "disc"
- ]
+ ],
+ "long": {
+  "monthly": 250000,
+  "core_pct": 85,
+  "trend_n": 1
+ }
 }
