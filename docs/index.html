@@ -86,6 +86,22 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
   <p class="note" id="scaninfo"></p>
  </section>
 
+ <!-- 장기 -->
+ <section class="page" id="p-long">
+  <div class="hero"><div class="k">모델 적립 계좌 (매달 <span id="lmon">-</span>)</div><div class="v" id="lval">-</div><div class="s" id="lsub">-</div></div>
+  <h2>이번 달 적립 계획 <small id="lplanm"></small></h2>
+  <div class="card" style="padding:4px 14px" id="lplan"></div>
+  <p class="note">카카오페이증권 <b>주식 모으기</b>에 코어 3종목을 "매월 같은 날 · 금액"으로 걸어두면 자동으로 사집니다. 트렌드 ETF는 매달 바뀔 수 있어 알림을 보고 직접 사세요.</p>
+  <h2>코어 ETF 상태 <small>리치맘: 하락장은 점프 기회</small></h2>
+  <div id="lcore"></div>
+  <h2>트렌드 테마 순위 <small id="ltu"></small></h2>
+  <div class="card" style="padding:4px 12px"><table class="tbl" id="ltr"></table></div>
+  <p class="note">점수 = 최근 3·6·12개월 수익률 평균. 200일선 위에 있고 비슷한 테마와 겹치지 않는 1위만 담습니다. 담은 ETF가 200일선 아래로 내려오면 매도 알림 → 코어로 옮깁니다.</p>
+  <h2>장기 검증 <small id="lbtp"></small></h2>
+  <div class="card" style="padding:4px 12px"><table class="tbl" id="lbt"></table></div>
+  <p class="note" id="lbtn"></p>
+ </section>
+
  <!-- 기록 -->
  <section class="page" id="p-hist">
   <div class="kv" style="margin:0 0 12px" id="hstat"></div>
@@ -112,6 +128,11 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
    <li><b>재무·공시 필터:</b> ① 최근 4분기 영업이익·순이익 흑자 ② 부채비율 200% 이하 ③ 최근 90일 악재 공시(유상증자·전환사채·감자·관리종목·횡령·배임·감사의견 등) 없음 ④ 거래정지 종목 제외 (PER·PBR은 검증 결과 수익을 안정시키지 못해 표시만 하고 거르지 않음) — 하나라도 걸리면 [추천 → 걸러진 종목]으로 빠집니다.</li>
    <li><b>쉬기:</b> 코스피·코스닥 신호등이 <span style="color:var(--red)">빨강</span>이면 새로 사지 않습니다. (리치맘: "꼬꾸라질 때는 쉰다")</li>
    <li><b>매도:</b> 손절가 이탈 · 목표가 도달 · 데드크로스(5·20일선이 60일선 아래) 중 먼저 오는 것.</li></ol></div>
+  <div class="card"><b>🌱 장기투자 (리치맘 코어)</b>
+   <ol><li>매달 25만 원: <b>나스닥100 35% · S&amp;P500 35% · 미국배당다우존스 30%</b> = 코어 85%, 트렌드 테마 ETF 1개 15%</li>
+   <li>매달 첫 거래일에 적립 알림 → 카카오 <b>주식 모으기</b>로 코어는 자동 매수 설정</li>
+   <li>코어 ETF가 52주 고점 대비 −10/−20/−30% 빠지면 <b>추가 매수 기회</b> 알림 (팔지 않고 계속 모으기)</li>
+   <li>가능하면 연금저축·ISA 계좌에서 사면 세금 혜택이 큽니다.</li></ol></div>
   <div class="card"><b>📱 카카오페이증권에서 할 일</b>
    <ol><li>🔵 <b>매수 추천</b> 알림 → 알림 속 가격 근처에서 수량만큼 매수 (장 마감 전 14:20~15:20)</li>
    <li>매수 직후 <b>손절가</b>와 <b>목표가</b>를 카카오 자동매도(수익률 팔기 등)에 입력 — 값은 홈 화면 카드에 있습니다.</li>
@@ -129,6 +150,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 <nav class="tabbar"><div>
  <button class="on" data-p="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</button>
  <button data-p="pick"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>추천</button>
+ <button data-p="long"><svg viewBox="0 0 24 24"><path d="M12 21c-4-3-7-6-7-10a7 7 0 0 1 14 0c0 4-3 7-7 10z"/><path d="M12 7v6M9 10h6"/></svg>장기</button>
  <button data-p="hist"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/></svg>기록</button>
  <button data-p="bt"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>검증</button>
  <button data-p="guide"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>가이드</button>
@@ -151,8 +173,22 @@ async function getj(u){const L=[get1(u)];if(RAW)L.push(get1(RAW+'docs/'+u));cons
 async function load(manual){
  try{ST=await getj('data/state.json');$('#errbox').innerHTML=''}catch(e){$('#errbox').innerHTML='<div class="err">아직 데이터가 없습니다. 첫 실행 후(평일 장중) 자동으로 채워집니다.</div>';ST=null}
  try{BT=await getj('data/backtest.json')}catch(e){BT=null}
+ try{LG=await getj('data/long.json')}catch(e){LG=null}
  draw();if(manual)$('#upd').style.opacity=.4,setTimeout(()=>$('#upd').style.opacity=1,300)}
-function draw(){ if(ST)drawHome(),drawPicks(),drawHist(); drawBT()}
+let LG=null;
+function draw(){ if(ST)drawHome(),drawPicks(),drawHist(); drawBT(); drawLong()}
+const DD={0:['정상','ok'],10:['−10% 추가매수 검토','warn'],20:['−20% 적극 추가매수','new'],30:['−30% 큰 기회','new']};
+function drawLong(){if(!LG)return;const A=LG.account||{},v=A.value||0,pr=A.principal||0,set=LG.settings||{};
+ $('#lmon').textContent=won(set.monthly||250000);$('#lval').textContent=won(v);
+ $('#lsub').innerHTML=`원금 ${won(pr)} · 수익 ${sw(v-pr)} (${sg(pr?(v/pr-1)*100:0,2)}) · ${(A.months||[]).length}개월째`;
+ const P=LG.plan||[];$('#lplanm').textContent=`코어 ${set.core_pct}% · 트렌드 ${100-(set.core_pct||85)}%`;
+ $('#lplan').innerHTML=P.map(p=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${p.name}</b><div class="mut" style="font-size:12px">${p.kind} · 현재가 ${num(p.price)}원 · 약 ${p.qty}주</div></div><div style="text-align:right;font-weight:700">${num(p.amount)}원</div></div>`).join('');
+ $('#lcore').innerHTML=(LG.core||[]).map(c=>{const d=DD[c.level]||DD[0];return `<div class="card pos" style="padding:14px 16px"><div class="h"><div><div class="nm" style="font-size:15.5px">${c.name}</div><div class="cd">52주 고점 ${num(c.hi52)}원</div></div><div><div class="pct" style="font-size:18px">${sg(c.dd)}</div><div class="pr">${num(c.price)}원</div></div></div><div class="chips"><span class="chip ${d[1]}">${d[0]}</span><span class="chip">비중 ${c.w}%</span></div></div>`}).join('');
+ $('#ltu').textContent=LG.trend_universe?`테마 ETF ${LG.trend_universe}개 중`:'';
+ $('#ltr').innerHTML=`<tr><th>테마 ETF</th><th>3M</th><th>12M</th><th>점수</th></tr>`+(LG.trends||[]).slice(0,10).map(t=>`<tr class="${t.selected?'cur':''}"><td style="white-space:normal">${t.selected?'⭐ ':''}${t.name}<div class="mut" style="font-size:11px">${t.above?'200일선 위':'200일선 아래 (제외)'}${t.dup?' · '+t.dup+'와 겹침':''}</div></td><td>${sg(t.r3,0)}</td><td>${sg(t.r12,0)}</td><td><b>${t.score}</b></td></tr>`).join('');
+ const B=LG.backtest;if(B){$('#lbtp').textContent=`${B.period} · 매달 ${num(B.monthly)}원`;
+  $('#lbt').innerHTML=`<tr><th>방식</th><th>원금→평가</th><th>연</th><th>낙폭</th></tr>`+B.rows.map(r=>`<tr class="${/적용/.test(r.label)?'cur':''}"><td style="white-space:normal">${r.label}</td><td style="font-size:12px">${(r.principal/1e4).toLocaleString()}만→<b>${(r.value/1e4).toLocaleString(undefined,{maximumFractionDigits:0})}만</b></td><td>${sg(r.irr)}</td><td>${sg(r.mdd)}</td></tr>`).join('');
+  $('#lbtn').textContent='트렌드 테마를 섞어도 코어 3종 적립과 수익이 거의 같았습니다. 그래서 트렌드는 15%만 담습니다. 현재 남아 있는 ETF로만 검증해 실제보다 약간 좋게 나올 수 있습니다.'}}
 function drawHome(){
  const s=ST.settings||{capital:3000000,slots:3},P=ST.positions||[],H=ST.history||[];
  const unreal=P.reduce((a,p)=>a+((p.price||p.entry)-p.entry)*p.qty,0),eq=s.capital+(ST.realized||0)+unreal,tot=(eq/s.capital-1)*100;
