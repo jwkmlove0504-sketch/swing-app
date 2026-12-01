@@ -453,6 +453,13 @@ def tick(force_scan=False, preview=False):
                   ("빈 자리 없음 (3종목 보유 중)" if free <= 0 else "조건 맞는 종목 없음")
             alert("info", f"오늘 매수 추천 없음 · {why}")
 
+    # 장기투자: 거래일 10시 이후 하루 1번 (매달 첫 실행 때 적립)
+    if trading_day and hm >= 1000 and not force_scan:
+        try:
+            long_tick()
+        except Exception as e:
+            print("[장기 오류]", e)
+
     # 장 마감 요약 1회
     if trading_day and hm >= 1535 and st["flags"].get("close") != today:
         st["flags"]["close"] = today
@@ -736,6 +743,338 @@ def stopgrid(data, sig_by_day, days, s):
           "period": f"{days[0]} ~ {days[-1]}", "half": days[half], "rows": rows})
 
 
+
+# ═══════════════ 장기투자 (리치맘 코어 ETF 적립 + 트렌드 테마 추적) ═══════════════
+LONG_DEFAULT = {
+    "monthly": 250000, "core_pct": 70, "trend_n": 2, "min_cap_eok": 1000, "dip_levels": [10, 20, 30],
+    "core": [{"code": "133690", "name": "TIGER 미국나스닥100", "w": 35},
+             {"code": "360750", "name": "TIGER 미국S&P500", "w": 35},
+             {"code": "458730", "name": "TIGER 미국배당다우존스", "w": 30}],
+}
+TREND_EXCLUDE = ("레버리지", "인버스", "2X", "커버드콜", "채권", "선물", "합성", "S&P500", "나스닥100", "다우존스",
+                 "KODEX 200", "TIGER 200", "코스피", "코스닥150", "MSCI", "배당", "TOP10", "TDF", "머니마켓", "금리", "CD",
+                 "타겟", "혼합", "밸런스", "2차전지산업레버", "VIX", "고배당", "월배당", "+")
+
+
+def lcfg():
+    c = dict(LONG_DEFAULT)
+    c.update(cfg().get("long", {}))
+    return c
+
+
+def etf_universe(min_cap):
+    j = json.loads(http_get("https://finance.naver.com/api/sise/etfItemList.nhn", enc="cp949"))
+    out = []
+    for x in j["result"]["etfItemList"]:
+        name = x.get("itemname", "")
+        if x.get("etfTabCode") not in (2, 4) or (x.get("marketSum") or 0) < min_cap:
+            continue
+        if any(w in name for w in TREND_EXCLUDE):
+            continue
+        out.append((x["itemcode"], name.replace("&amp;", "&"), x.get("marketSum")))
+    return out
+
+
+def momentum(ind, i):
+    """3·6·12개월 평균 수익률(%), 200일선 위 여부"""
+    if i < 252:
+        return None
+    c = ind.c
+    r3, r6, r12 = (c[i] / c[i - 63] - 1) * 100, (c[i] / c[i - 126] - 1) * 100, (c[i] / c[i - 252] - 1) * 100
+    ma200 = sum(c[i - 199:i + 1]) / 200
+    return {"r3": round(r3, 1), "r6": round(r6, 1), "r12": round(r12, 1),
+            "score": round((r3 + r6 + r12) / 3, 1), "above": c[i] > ma200, "ma200": round(ma200)}
+
+
+def daily_ret(ind, i, n=120):
+    return [ind.c[k] / ind.c[k - 1] - 1 for k in range(i - n + 1, i + 1)]
+
+
+def corr(a, b):
+    n = min(len(a), len(b))
+    a, b = a[-n:], b[-n:]
+    ma, mb = sum(a) / n, sum(b) / n
+    va = sum((x - ma) ** 2 for x in a) ** .5
+    vb = sum((x - mb) ** 2 for x in b) ** .5
+    return sum((x - ma) * (y - mb) for x, y in zip(a, b)) / (va * vb) if va and vb else 0
+
+
+def rank_trends(inds, names, day, n, at=None):
+    """day 기준 모멘텀 순위. 서로 비슷한 테마(상관 0.85 초과)는 하나만"""
+    rows = []
+    for code, ind in inds.items():
+        i = ind.pos.get(day) if at is None else at.get(code)
+        if i is None:
+            continue
+        m = momentum(ind, i)
+        if m:
+            rows.append((m["score"], code, i, m))
+    rows.sort(reverse=True)
+    picked, table = [], []
+    for score, code, i, m in rows:
+        dup = None
+        for pc, pi in picked:
+            if corr(daily_ret(inds[pc], pi), daily_ret(inds[code], i)) > 0.85:
+                dup = pc
+                break
+        sel = m["above"] and score > 0 and dup is None and len(picked) < n
+        if sel:
+            picked.append((code, i))
+        if len(table) < 12:
+            table.append({"code": code, "name": names.get(code, code), "price": inds[code].c[i], **m,
+                          "selected": sel, "dup": names.get(dup) if dup else None})
+    return [c for c, _ in picked], table
+
+
+def core_status(ind, levels):
+    i = len(ind.c) - 1
+    hi = max(ind.h[max(0, i - 251):i + 1])
+    dd = (ind.c[i] / hi - 1) * 100
+    lvl = max([l for l in levels if dd <= -l], default=0)
+    return {"price": ind.c[i], "hi52": hi, "dd": round(dd, 1), "level": lvl}
+
+
+def long_plan(lc, core_px, trend_pick, trend_px):
+    amt = lc["monthly"]
+    trend_amt = amt * (100 - lc["core_pct"]) / 100 if trend_pick else 0
+    core_amt = amt - trend_amt
+    tw = sum(c["w"] for c in lc["core"])
+    plan = []
+    for c in lc["core"]:
+        a = core_amt * c["w"] / tw
+        px = core_px.get(c["code"])
+        plan.append({"code": c["code"], "name": c["name"], "kind": "코어", "amount": round(a),
+                     "price": px, "qty": round(a / px, 3) if px else None})
+    for code, name in trend_pick:
+        a = trend_amt / len(trend_pick)
+        px = trend_px.get(code)
+        plan.append({"code": code, "name": name, "kind": "트렌드", "amount": round(a),
+                     "price": px, "qty": round(a / px, 3) if px else None})
+    return plan
+
+
+def long_tick(force=False):
+    lc = cfg_long = lcfg()
+    now = now_kst()
+    today, month = now.strftime("%Y%m%d"), now.strftime("%Y%m")
+    path = os.path.join(DOCS_DATA, "long.json")
+    L = jload(path, {})
+    L.setdefault("account", {"lots": {}, "principal": 0, "months": []})
+    L.setdefault("flags", {})
+    L.setdefault("alerts", [])
+    if not force and L["flags"].get("day") == today:
+        return
+    L["flags"]["day"] = today
+
+    def alert(kind, title, msg, pri=4, tags=None):
+        push(title, msg, pri, tags)
+        L["alerts"].insert(0, {"t": now.strftime("%m-%d %H:%M"), "k": kind, "m": f"{title} — {msg}"})
+        L["alerts"] = L["alerts"][:40]
+
+    # 코어
+    core = []
+    core_px = {}
+    for c in lc["core"]:
+        try:
+            ind = Ind(get_candles(c["code"], 300))
+        except Exception:
+            continue
+        st = core_status(ind, lc["dip_levels"])
+        core_px[c["code"]] = st["price"]
+        prev = L["flags"].get("dip_" + c["code"], 0)
+        if st["level"] > prev:
+            alert("dip", f"📉 추가 매수 기회: {c['name']}",
+                  f"52주 고점 대비 {st['dd']:.1f}% · 리치맘: 하락장은 점프 기회 — 비상금 일부로 추가 매수 검토", 4, ["chart_with_downwards_trend"])
+        if st["dd"] > -5:
+            st_level_reset = 0
+        else:
+            st_level_reset = max(prev, st["level"])
+        L["flags"]["dip_" + c["code"]] = st_level_reset
+        core.append({**c, **st})
+    L["core"] = core
+
+    # 트렌드 랭킹
+    try:
+        uni = etf_universe(lc["min_cap_eok"])
+        inds, names = {}, {}
+
+        def ld(u):
+            try:
+                return u, Ind(get_candles(u[0], 300))
+            except Exception:
+                return u, None
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            for u, ind in ex.map(ld, uni):
+                if ind and len(ind.c) >= 253:
+                    inds[u[0]], names[u[0]] = ind, u[1]
+        at = {k: len(v.c) - 1 for k, v in inds.items()}
+        pick, table = rank_trends(inds, names, None, lc["trend_n"], at)
+        L["trends"] = table
+        L["trend_universe"] = len(inds)
+        trend_px = {k: inds[k].c[-1] for k in inds}
+    except Exception as e:
+        print("[장기 트렌드 오류]", e)
+        pick, trend_px, inds = [], {}, {}
+    names_all = {t["code"]: t["name"] for t in L.get("trends", [])}
+
+    # 보유 트렌드 ETF 이탈 체크 (200일선 아래로)
+    acct = L["account"]
+    for code, lot in list(acct["lots"].items()):
+        if lot.get("kind") != "트렌드":
+            continue
+        ind = inds.get(code)
+        if ind is None:
+            try:
+                ind = Ind(get_candles(code, 300))
+            except Exception:
+                continue
+        m = momentum(ind, len(ind.c) - 1)
+        lot["price"] = ind.c[-1]
+        if m and not m["above"]:
+            val = lot["qty"] * ind.c[-1]
+            alert("exit", f"🟠 트렌드 이탈: {lot['name']}",
+                  f"200일선 아래로 내려옴 → 전량 매도 후 코어 ETF로 옮기세요 (모델 기준 {val:,.0f}원)", 4, ["warning"])
+            acct.setdefault("cash", 0)
+            acct["cash"] = acct.get("cash", 0) + val
+            del acct["lots"][code]
+
+    # 월 적립 (매달 첫 실행일)
+    plan = long_plan(lc, core_px, [(c, names_all.get(c, c)) for c in pick], trend_px)
+    L["plan"] = plan
+    if L["flags"].get("month") != month:
+        L["flags"]["month"] = month
+        extra = acct.pop("cash", 0)
+        for p_ in plan:
+            if not p_["price"]:
+                continue
+            a = p_["amount"] + (extra * p_["amount"] / lc["monthly"] if p_["kind"] == "코어" and extra else 0)
+            lot = acct["lots"].setdefault(p_["code"], {"name": p_["name"], "kind": p_["kind"], "qty": 0.0, "cost": 0.0})
+            lot["qty"] += a / p_["price"]
+            lot["cost"] += a
+        acct["principal"] += lc["monthly"]
+        acct["months"].append(month)
+        lines = " · ".join(f"{p_['name'].replace('TIGER ', '')} {p_['amount']:,}원" for p_ in plan)
+        alert("plan", f"📅 {now.month}월 장기 적립", lines, 4, ["calendar"])
+
+    # 평가
+    tot = 0.0
+    for code, lot in acct["lots"].items():
+        px = core_px.get(code) or trend_px.get(code) or lot.get("price")
+        if px:
+            lot["price"] = px
+            tot += lot["qty"] * px
+    acct["value"] = round(tot + acct.get("cash", 0))
+    L["settings"] = {k: lc[k] for k in ("monthly", "core_pct", "trend_n", "dip_levels")}
+    L["updated"] = now.strftime("%Y-%m-%d %H:%M")
+    jsave(path, L)
+    print("[장기] 완료", L["updated"], "계획", [(p_["name"], p_["amount"]) for p_ in plan])
+
+
+def xirr(flows):
+    """flows: [(연 단위 시점, 금액)] (투자=음수, 평가=양수)"""
+    lo, hi = -0.9, 2.0
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        v = sum(a / (1 + mid) ** t for t, a in flows)
+        lo, hi = (mid, hi) if v > 0 else (lo, mid)
+    return (lo + hi) / 2
+
+
+def long_backtest():
+    lc = lcfg()
+    print("[장기 검증] 시세 수집")
+    uni = etf_universe(lc["min_cap_eok"])
+    inds, names = {}, {}
+
+    def ld(u):
+        try:
+            return u, Ind(get_candles(u[0], 1800))
+        except Exception:
+            return u, None
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for u, ind in ex.map(ld, uni):
+            if ind and len(ind.c) >= 300:
+                inds[u[0]], names[u[0]] = ind, u[1]
+    core = {}
+    for c in lc["core"]:
+        core[c["code"]] = Ind(get_candles(c["code"], 1800))
+    ref = core["133690"]
+    start = "20210201"
+    days = [d for d in ref.d if d >= start]
+    months, seen = [], set()
+    for d in days:
+        if d[:6] not in seen:
+            seen.add(d[:6])
+            months.append(d)
+    print(f"[장기 검증] 트렌드 후보 {len(inds)}개, {len(months)}개월")
+
+    def px(ind, day):
+        i = ind.pos.get(day)
+        return ind.c[i] if i is not None else None
+
+    def run(mode):
+        lots, cash, flows, peak, mdd, principal = {}, 0.0, [], 0, 0, 0
+        t0 = datetime.strptime(months[0], "%Y%m%d")
+        for day in days:
+            if day in months:
+                amt = lc["monthly"]
+                principal += amt
+                flows.append(((datetime.strptime(day, "%Y%m%d") - t0).days / 365, -amt))
+                # 트렌드 이탈 매도
+                if mode == "trend":
+                    for code in [k for k, v in lots.items() if v[1] == "t"]:
+                        ind = inds[code]
+                        i = ind.pos.get(day)
+                        if i is not None and i >= 252 and not momentum(ind, i)["above"]:
+                            cash += lots[code][0] * ind.c[i]
+                            del lots[code]
+                avail = [c for c in lc["core"] if px(core[c["code"]], day)]
+                if mode == "nasdaq":
+                    avail = [c for c in lc["core"] if c["code"] == "133690"]
+                pick = []
+                if mode == "trend":
+                    at = {k: v.pos.get(day) for k, v in inds.items() if v.pos.get(day) is not None}
+                    pick, _ = rank_trends({k: inds[k] for k in at}, names, None, lc["trend_n"], at)
+                t_amt = amt * (100 - lc["core_pct"]) / 100 if pick else 0
+                c_amt = amt - t_amt + cash
+                cash = 0
+                tw = sum(c["w"] for c in avail)
+                for c in avail:
+                    p_ = px(core[c["code"]], day)
+                    q = lots.get(c["code"], [0, "c"])
+                    lots[c["code"]] = [q[0] + c_amt * c["w"] / tw / p_, "c"]
+                for code in pick:
+                    p_ = px(inds[code], day)
+                    q = lots.get(code, [0, "t"])
+                    lots[code] = [q[0] + t_amt / len(pick) / p_, "t"]
+            val = cash
+            for code, (q, k) in lots.items():
+                ind = core.get(code) or inds.get(code)
+                i = ind.pos.get(day)
+                if i is None:
+                    i = max(j for j, d in enumerate(ind.d) if d <= day)
+                val += q * ind.c[i]
+            gain = val - principal
+            peak = max(peak, val)
+            mdd = min(mdd, (val / peak - 1) * 100) if peak else 0
+        T = (datetime.strptime(days[-1], "%Y%m%d") - t0).days / 365
+        flows.append((T, val))
+        return {"principal": principal, "value": round(val), "ret": round((val / principal - 1) * 100, 1),
+                "irr": round(xirr(flows) * 100, 1), "mdd": round(mdd, 1)}
+
+    res = {"time": now_kst().strftime("%Y-%m-%d %H:%M"), "period": f"{months[0][:4]}.{months[0][4:6]} ~ {days[-1][:4]}.{days[-1][4:6]}",
+           "monthly": lc["monthly"], "rows": []}
+    for mode, label in (("nasdaq", "나스닥100만 적립"), ("core", "리치맘 코어 3종 적립"),
+                        ("trend", f"코어 {lc['core_pct']}% + 트렌드 {100 - lc['core_pct']}% (추천)")):
+        r = run(mode)
+        r["label"] = label
+        res["rows"].append(r)
+        print(f"[장기 검증] {label:<28} 원금 {r['principal']:,} → {r['value']:,} ({r['ret']}%) 연 {r['irr']}% 낙폭 {r['mdd']}%")
+    L = jload(os.path.join(DOCS_DATA, "long.json"), {})
+    L["backtest"] = res
+    jsave(os.path.join(DOCS_DATA, "long.json"), L)
+
+
 MODE = sys.argv[1] if len(sys.argv) > 1 else "tick"
 if __name__ == "__main__":
     mode = MODE
@@ -810,6 +1149,10 @@ if __name__ == "__main__":
             txt = http_get(f"https://fchart.stock.naver.com/sise.nhn?timeframe=day&requestType=0&count=1&symbol={code}", enc="euc-kr")
             nm = re.search(r'name="([^"]*)"', txt)
             print("=== ETF", code, nm.group(1) if nm else "", len(cs), cs[0]["d"] if cs else "", cs[-1]["c"] if cs else "")
+    elif mode == "long":
+        long_tick(force=True)
+    elif mode == "longtest":
+        long_backtest()
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
         t = cfg().get("ntfy_topic", "")
