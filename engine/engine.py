@@ -459,6 +459,12 @@ def tick(force_scan=False, preview=False):
             long_tick()
         except Exception as e:
             print("[장기 오류]", e)
+        if st["flags"].get("quality") != today and hm >= 1030:
+            st["flags"]["quality"] = today
+            try:
+                quality_run()
+            except Exception as e:
+                print("[우량주 오류]", e)
 
     # 장 마감 요약 1회
     if trading_day and hm >= 1535 and st["flags"].get("close") != today:
@@ -1095,6 +1101,267 @@ def long_backtest():
     jsave(os.path.join(DOCS_DATA, "long.json"), L)
 
 
+
+# ═══════════════ 국내 장기 우량주 추천 ═══════════════
+def info_val(infos, code):
+    for x in infos or []:
+        if x.get("code") == code:
+            return fnum(re.sub(r"[^\d.\-]", "", str(x.get("value", ""))))
+    return None
+
+
+def pct_rank(vals, higher=True):
+    """값 목록 → 0~100 백분위 (None은 50점)"""
+    clean = sorted(v for v in vals if v is not None)
+    out = []
+    for v in vals:
+        if v is None or not clean:
+            out.append(50.0)
+            continue
+        below = sum(1 for x in clean if x < v)
+        r = below / max(1, len(clean) - 1) * 100
+        out.append(r if higher else 100 - r)
+    return out
+
+
+def q_fetch(code, name, mkt, asof=None):
+    """종목 데이터 수집 (asof=YYYYMMDD면 그 시점 데이터만 사용: 검증용)"""
+    ann = get_fin(code, "annual")
+    cs = get_candles(code, 600 if asof else 300)
+    if asof:
+        cs = [x for x in cs if x["d"] <= asof]
+    if len(cs) < 210:
+        return None
+    ind = Ind(cs)
+    i = len(cs) - 1
+    keys, rows = ann
+    if asof:
+        y, m = int(asof[:4]), int(asof[4:6])
+        lim = f"{y - 1 if m >= 4 else y - 2}12"
+        keys = [k for k in keys if k <= lim]
+    if len(keys) < 3:
+        return None
+    k3 = keys[-3:]
+    g = lambda t, k: rows.get(t, {}).get(k)
+    d = {"code": code, "name": name, "market": mkt, "price": ind.c[i], "years": k3}
+    d["sales"] = [g("매출액", k) for k in k3]
+    d["op"] = [g("영업이익", k) for k in k3]
+    d["ni"] = [g("당기순이익", k) for k in k3]
+    last = k3[-1]
+    d["roe"], d["opm"], d["debt"] = g("ROE", last), g("영업이익률", last), g("부채비율", last)
+    eps, bps, dps = g("EPS", last), g("BPS", last), g("주당배당금", last)
+    d["per"] = round(ind.c[i] / eps, 1) if eps and eps > 0 else None
+    d["pbr"] = round(ind.c[i] / bps, 2) if bps and bps > 0 else None
+    d["div"] = round(dps / ind.c[i] * 100, 2) if dps else 0.0
+    # 내년 예상(컨센서스)
+    est = [t["key"] for t in []]
+    d["est_key"] = None
+    if not asof:
+        allk = sorted(rows.get("영업이익", {}).keys())
+        fut = [k for k in allk if k > last]
+        if fut:
+            d["est_key"] = fut[0]
+            d["sales_e"], d["op_e"], d["ni_e"] = g("매출액", fut[0]), g("영업이익", fut[0]), g("당기순이익", fut[0])
+    ma200 = sum(ind.c[i - 199:i + 1]) / 200
+    hi = max(ind.h[max(0, i - 251):i + 1])
+    lo = min(ind.l[max(0, i - 251):i + 1])
+    d.update(ma200=round(ma200), above200=ind.c[i] > ma200, hi52=hi, lo52=lo,
+             dd=round((ind.c[i] / hi - 1) * 100, 1), r12=round((ind.c[i] / ind.c[max(0, i - 250)] - 1) * 100, 1))
+    d["weekly"] = [round(ind.c[j]) for j in range(max(0, i - 255), i + 1, 5)]
+    d["wdates"] = [ind.d[j] for j in range(max(0, i - 255), i + 1, 5)]
+    return d
+
+
+def q_score(cands, use_analyst=True):
+    def cagr(a, b):
+        return ((b / a) ** 0.5 - 1) * 100 if a and b and a > 0 and b > 0 else None
+    for d in cands:
+        d["g_sales"] = cagr(d["sales"][0], d["sales"][-1])
+        d["g_op"] = cagr(d["op"][0], d["op"][-1])
+        d["g_next"] = ((d["op_e"] / d["op"][-1] - 1) * 100) if d.get("op_e") and d["op"][-1] and d["op"][-1] > 0 else None
+        d["peg"] = d["per"] / d["roe"] if d.get("per") and d.get("roe") and d["roe"] > 0 else None
+    F = {
+        "growth": [("g_sales", True), ("g_op", True), ("g_next", True)],
+        "profit": [("roe", True), ("opm", True)],
+        "value": [("per", False), ("peg", False), ("pbr", False)],
+        "dividend": [("div", True)],
+        "trend": [("dd", True), ("frg5", True)],
+        "analyst": [("upside", True), ("opinion", True)],
+    }
+    W = {"growth": 25, "profit": 25, "value": 20, "dividend": 10, "trend": 10, "analyst": 10}
+    if not use_analyst:
+        W["analyst"] = 0
+    for fac, items in F.items():
+        acc = [0.0] * len(cands)
+        for key, hi in items:
+            r = pct_rank([d.get(key) for d in cands], hi)
+            acc = [a + x / len(items) for a, x in zip(acc, r)]
+        for d, a in zip(cands, acc):
+            d.setdefault("scores", {})[fac] = round(a)
+    tw = sum(W.values())
+    for d in cands:
+        d["total"] = round(sum(d["scores"][f] * W[f] for f in W) / tw)
+    cands.sort(key=lambda d: -d["total"])
+    return cands
+
+
+def q_passes(d, max_debt=150):
+    ops = d["op"] + d["ni"]
+    if any(v is None or v <= 0 for v in ops):
+        return False
+    if d["debt"] is not None and d["debt"] > max_debt:
+        return False
+    if not d["above200"] and d["dd"] < -35:   # 추세 붕괴 + 고점 대비 큰 폭 하락은 제외 (떨어지는 칼날)
+        return False
+    return True
+
+
+def q_enrich(d):
+    j = json.loads(http_get(f"https://m.stock.naver.com/api/stock/{d['code']}/integration"))
+    ti = j.get("totalInfos")
+    d["cns_per"] = info_val(ti, "cnsPer")
+    d["frate"] = info_val(ti, "foreignRate")
+    ci = j.get("consensusInfo") or {}
+    tgt, op_ = fnum(ci.get("priceTargetMean")), fnum(ci.get("recommMean"))
+    d["target"] = tgt
+    d["opinion"] = op_
+    d["upside"] = round((tgt / d["price"] - 1) * 100, 1) if tgt else None
+    dt = j.get("dealTrendInfos") or []
+    d["frg5"] = sum(fnum(str(x.get("foreignerPureBuyQuant", "0")).replace("+", "")) or 0 for x in dt[:5])
+    d["org5"] = sum(fnum(str(x.get("organPureBuyQuant", "0")).replace("+", "")) or 0 for x in dt[:5])
+    d["deals"] = [{"d": x.get("bizdate"), "f": x.get("foreignerPureBuyQuant"), "o": x.get("organPureBuyQuant"),
+                   "p": x.get("individualPureBuyQuant")} for x in dt[:5]]
+    d["research"] = [{"id": r.get("id"), "b": r.get("bnm"), "t": r.get("tit"), "d": r.get("wdt")} for r in (j.get("researches") or [])[:6]]
+    d["peers"] = [{"code": p.get("itemCode"), "name": p.get("stockName"), "price": p.get("closePrice"),
+                   "chg": p.get("fluctuationsRatio")} for p in (j.get("industryCompareInfo") or [])[:6] if p.get("itemCode") != d["code"]][:5]
+    return d
+
+
+def q_story(d):
+    """투자 포인트 / 리스크 / 매수 전략 문장 (데이터 기반 규칙)"""
+    pts, risks = [], []
+    if d.get("g_sales") and d["g_sales"] > 10:
+        pts.append(f"최근 2년 매출이 연평균 {d['g_sales']:.0f}% 성장")
+    if d.get("g_op") and d["g_op"] > 15:
+        pts.append(f"영업이익 연평균 {d['g_op']:.0f}% 증가 — 이익 체력 강화")
+    if d.get("g_next") and d["g_next"] > 10:
+        pts.append(f"내년 예상 영업이익이 올해보다 {d['g_next']:.0f}% 많음 (증권사 컨센서스)")
+    if d.get("roe") and d["roe"] >= 15:
+        pts.append(f"ROE {d['roe']:.1f}% — 자본 대비 돈을 잘 버는 회사")
+    if d.get("debt") is not None and d["debt"] < 50:
+        pts.append(f"부채비율 {d['debt']:.0f}%로 재무가 매우 튼튼")
+    if d.get("div") and d["div"] >= 3:
+        pts.append(f"배당수익률 {d['div']:.1f}% — 기다리는 동안 배당")
+    if d.get("upside") and d["upside"] > 20:
+        pts.append(f"증권사 평균 목표주가까지 +{d['upside']:.0f}% 여력")
+    if d.get("frg5", 0) > 0:
+        pts.append("최근 5일 외국인 순매수")
+    if d.get("per") and d["per"] > 30:
+        risks.append(f"PER {d['per']}배로 이익 대비 주가가 높은 편 — 실적이 꺾이면 하락 폭 클 수 있음")
+    if d.get("g_next") is not None and d["g_next"] < 0:
+        risks.append(f"내년 예상 영업이익이 {d['g_next']:.0f}% 감소")
+    if d["dd"] < -20:
+        risks.append(f"52주 고점 대비 {d['dd']:.0f}% — 하락 추세가 이어질 수 있음")
+    if not d["above200"]:
+        risks.append("주가가 200일선 아래 — 장기 추세가 아직 약함")
+    if d.get("r12") and d["r12"] > 100:
+        risks.append(f"1년간 {d['r12']:.0f}% 급등 — 단기 과열 가능")
+    if d.get("frg5", 0) < 0:
+        risks.append("최근 5일 외국인 순매도")
+    if d.get("div", 0) < 1:
+        risks.append("배당이 적어 주가 상승에 수익이 거의 달려 있음")
+    if not risks:
+        risks.append("특이 위험 신호는 없지만, 업황 변화·환율·금리에 따라 주가는 크게 흔들릴 수 있음")
+    plan = [f"한 번에 사지 말고 3~6개월에 나눠 매달 적립 (리치맘: 분할 매수)",
+            f"고점 대비 −20%({round(d['hi52'] * 0.8):,}원) 아래로 내려오면 추가 매수",
+            "매도 기준은 가격이 아니라 실적: 영업이익이 적자로 돌아서거나 2분기 연속 크게 줄면 재검토",
+            "한 종목 비중은 장기 자산의 20%를 넘기지 않기"]
+    d["points"], d["risks"], d["plan"] = pts[:6], risks[:5], plan
+    return d
+
+
+def quality_scan(asof=None):
+    s = cfg()
+    uni = get_universe(4)   # 시장별 시총 상위 약 200종목
+    print(f"[우량주] {len(uni)}종목 {'(' + asof + ' 기준 검증)' if asof else ''}")
+
+    def f(u):
+        try:
+            return q_fetch(u[0], u[1], u[2], asof)
+        except Exception:
+            return None
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        data = [d for d in ex.map(f, uni) if d]
+    cands = [d for d in data if q_passes(d)]
+    print(f"[우량주] 데이터 {len(data)} → 기본조건 통과 {len(cands)}")
+    if asof:
+        for d in cands:
+            d["frg5"], d["upside"], d["opinion"] = None, None, None
+        return q_score(cands, use_analyst=False), data
+    # 상위 60개만 상세 수집 후 재점수
+    q_score(cands, use_analyst=False)
+    top = cands[:60]
+
+    def e(d):
+        try:
+            q_enrich(d)
+            today = now_kst().strftime("%Y%m%d")
+            disc = get_disc(d["code"])
+            d["disc"] = [{"d": x[0], "t": re.sub(r"^\S+\(주\)\s*", "", x[1])} for x in disc[:6]]
+            d["bad"] = bad_disc(disc, today, 180)
+        except Exception as ex:
+            d.setdefault("research", []); d["bad"] = []
+        return d
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        top = list(ex.map(e, top))
+    top = [d for d in top if not d.get("bad")]
+    q_score(top, use_analyst=True)
+    for d in top:
+        q_story(d)
+    return top, data
+
+
+def quality_run():
+    top, data = quality_scan()
+    picks = top[:10]
+    for r, d in enumerate(picks, 1):
+        d["rank"] = r
+    out = {"updated": now_kst().strftime("%Y-%m-%d %H:%M"), "universe": len(data), "picks": picks,
+           "more": [{k: d.get(k) for k in ("code", "name", "price", "total", "market")} for d in top[10:30]]}
+    old = jload(os.path.join(DOCS_DATA, "quality.json"), {})
+    if old.get("check"):
+        out["check"] = old["check"]
+    jsave(os.path.join(DOCS_DATA, "quality.json"), out)
+    print("[우량주] TOP10:", [(d["name"], d["total"]) for d in picks])
+
+
+def quality_check():
+    """1년 전 시점 데이터로 골랐다면 지금까지 수익은? (검증)"""
+    now = now_kst()
+    asof_dt = now - timedelta(days=365)
+    while asof_dt.weekday() >= 5:
+        asof_dt -= timedelta(days=1)
+    asof = asof_dt.strftime("%Y%m%d")
+    ranked, data = quality_scan(asof)
+    def ret(code):
+        cs = get_candles(code, 300)
+        past = [x for x in cs if x["d"] <= asof]
+        return (cs[-1]["c"] / past[-1]["c"] - 1) * 100 if past else None
+    top = [(d["name"], ret(d["code"])) for d in ranked[:10]]
+    allr = [r for r in (ret(d["code"]) for d in data) if r is not None]
+    kospi = get_candles("KOSPI", 300)
+    kp = [x for x in kospi if x["d"] <= asof]
+    res = {"asof": asof, "top": [{"name": n, "ret": round(r, 1) if r is not None else None} for n, r in top],
+           "top_avg": round(sum(r for _, r in top if r is not None) / max(1, sum(1 for _, r in top if r is not None)), 1),
+           "all_avg": round(sum(allr) / len(allr), 1) if allr else None,
+           "kospi": round((kospi[-1]["c"] / kp[-1]["c"] - 1) * 100, 1) if kp else None,
+           "time": now.strftime("%Y-%m-%d")}
+    q = jload(os.path.join(DOCS_DATA, "quality.json"), {})
+    q["check"] = res
+    jsave(os.path.join(DOCS_DATA, "quality.json"), q)
+    print("[우량주 검증]", res)
+
+
 MODE = sys.argv[1] if len(sys.argv) > 1 else "tick"
 if __name__ == "__main__":
     mode = MODE
@@ -1188,6 +1455,10 @@ if __name__ == "__main__":
                         print("   ", k, ":", re.sub(r"\s+", " ", json.dumps(v, ensure_ascii=False))[:400])
             except Exception as e:
                 print("=== FAIL", u, e)
+    elif mode == "quality":
+        quality_run()
+    elif mode == "qcheck":
+        quality_check()
     elif mode == "ping":
         push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
         t = cfg().get("ntfy_topic", "")
