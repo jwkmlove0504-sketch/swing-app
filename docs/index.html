@@ -90,6 +90,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
    <div class="row"><div>실현 손익<b id="real">-</b></div><div>평가 손익<b id="unreal">-</b></div><div>승률<b id="wr">-</b></div></div></div>
   <div class="lights" id="lights"></div>
   <div class="card" id="briefcard" style="display:none;margin-top:10px" onclick="openBrief()"></div>
+  <div class="card" id="corecard" style="display:none;margin-top:10px" onclick="goETF()"></div>
   <h2>보유 종목 <small id="slotinfo"></small></h2>
   <div id="pos"></div>
   <h2>최근 알림 <small>푸시로도 옵니다</small></h2>
@@ -105,7 +106,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 
  <!-- 장기 -->
  <section class="page" id="p-long">
-  <div class="seg" id="lseg"><button class="on" data-l="kr">국내 우량주</button><button data-l="etf">ETF 적립</button></div>
+  <div class="seg" id="lseg"><button class="on" data-l="kr">🏢 국내 우량주 TOP10</button><button data-l="etf">🌱 코어 ETF 3종 적립</button></div>
   <div id="lg-kr">
    <div class="hero"><div class="k">국내 장기 우량주 TOP 10</div><div class="v" style="font-size:22px" id="qhead">불러오는 중…</div><div class="s" id="qsub"></div></div>
    <div class="card" id="qcheck" style="display:none"></div>
@@ -167,7 +168,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
    <li><b>매수:</b> 많이 떨어진 종목(120일 고점 대비 −20% 이상)이 바닥에서 고개를 들 때 — 5일선이 60일선을 뚫고(골든크로스) 5&gt;20&gt;60일선 정배열이 되면.</li>
    <li><b>재무·공시 필터:</b> ① 최근 4분기 영업이익·순이익 흑자 ② 부채비율 200% 이하 ③ 최근 90일 악재 공시(유상증자·전환사채·감자·관리종목·횡령·배임·감사의견 등) 없음 ④ 거래정지 종목 제외 (PER·PBR은 검증 결과 수익을 안정시키지 못해 표시만 하고 거르지 않음) — 하나라도 걸리면 [추천 → 걸러진 종목]으로 빠집니다.</li>
    <li><b>연속 손절 브레이크:</b> 3번 연속 손절이 나면 10거래일(약 2주) 새 매수를 쉽니다. 검증에서 수익 +27% → +41%, 최대 낙폭 −12% → −9%로 좋아졌어요.</li>
-   <li><b>쉬기:</b> 코스피·코스닥 신호등이 <span style="color:var(--red)">빨강</span>이면 새로 사지 않습니다. (리치맘: "꼬꾸라질 때는 쉰다")</li>
+   <li><b>시장 신호등:</b> 코스피·코스닥 <b>지수</b>의 추세입니다. 🟢 지수가 20일선 위 + 5일선이 20일선 위 = 상승 추세 / 🔴 지수가 60일선 아래 + 5일선이 20일선 아래 = 하락 추세 / 🟡 그 사이. <span style="color:var(--red)">빨강</span>이면 그 시장 종목은 새로 사지 않습니다. (리치맘: "꼬꾸라질 때는 쉰다")</li>
    <li><b>매도:</b> 손절가 이탈 · 목표가 도달 · 데드크로스(5·20일선이 60일선 아래) 중 먼저 오는 것.</li></ol></div>
   <div class="card"><b>🌱 장기투자 (리치맘 코어)</b>
    <ol><li>매달 25만 원: <b>나스닥100 35% · S&amp;P500 35% · 미국배당다우존스 30%</b> = 코어 85%, 트렌드 테마 ETF 1개 15%</li>
@@ -209,7 +210,7 @@ const num=v=>v==null?'-':Math.round(v).toLocaleString('ko-KR');
 const sg=(v,d=1)=>v==null?'-':`<span class="${v>0?'up':v<0?'dn':''}">${v>0?'+':''}${(+v).toFixed(d)}%</span>`;
 const sw=v=>`<span class="${v>0?'up':v<0?'dn':''}">${v>0?'+':''}${num(v)}원</span>`;
 const dd=s=>s&&s.length==8?`${s.slice(4,6)}.${s.slice(6)}`:s||'';
-const LIGHT={green:['#2ecc8f','매수 가능'],yellow:['#f5b942','신중하게'],red:['#ff5a5f','쉬어가기']};
+const LIGHT={green:['#2ecc8f','상승 추세 · 매수 가능'],yellow:['#f5b942','방향 불분명 · 신중'],red:['#ff5a5f','하락 추세 · 쉬기']};
 document.querySelectorAll('.tabbar button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabbar button,.page').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#p-'+b.dataset.p).classList.add('on');scrollTo(0,0)});
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.seg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');seg=b.dataset.s;drawPicks()});
 const RAW='https://raw.githubusercontent.com/jwkmlove0504-sketch/swing-app/main/';// 배포 시 raw.githubusercontent 주소가 들어감
@@ -226,6 +227,9 @@ async function load(manual){
  draw();if(manual)$('#upd').style.opacity=.4,setTimeout(()=>$('#upd').style.opacity=1,300)}
 let LG=null,QQ=null,MY=null,BR=null;
 function curBrief(){if(!BR)return null;const a=BR.morning,b=BR.close;if(a&&b)return a.time>b.time?a:b;return a||b}
+function goETF(){document.querySelector('.tabbar button[data-p=long]').click();document.querySelector('#lseg button[data-l=etf]').click()}
+function drawCore(){const C=(LG&&LG.core)||[],el=$('#corecard');if(!C.length){el.style.display='none';return}el.style.display='';
+ el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b>🌱 리치맘 코어 ETF 3종</b><span class="mut" style="font-size:12px">매달 적립 ›</span></div>`+C.map(c=>`<div class="li"><span>${c.name.replace('TIGER ','')}</span><span>${num(c.price)}원 <span class="mut" style="font-size:12px">고점 대비</span> ${sg(c.dd)}${c.level>=20?' <span class="chip new" style="padding:2px 7px">추가매수 기회</span>':''}</span></div>`).join('')}
 function drawBrief(){const B=curBrief(),el=$('#briefcard');if(!B){el.style.display='none';return}el.style.display='';
  el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b>${B.kind==='morning'?'🌅 아침 시장 브리핑':'📰 장 마감 브리핑'}</b><span class="mut" style="font-size:12px">${B.time.slice(5)} ›</span></div>
  <div class="pt" style="font-size:13.5px;padding-top:8px">${(B.summary||[]).slice(0,2).join(' ')}</div>${(B.actions||[]).length?`<div class="banner y" style="margin:8px 0 0">👉 ${B.actions[0]}</div>`:''}`}
@@ -302,7 +306,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261202002430';
+const VERSION='20261202003237';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -354,7 +358,7 @@ function openRep(code,src){const d=repFor(code,src);if(!d)return;const isQ=!!d.s
  $('#rep').classList.add('on');$('#rep').scrollTop=0;history.pushState({rep:1},'')}
 function closeRep(){$('#rep').classList.remove('on')}
 window.addEventListener('popstate',()=>closeRep());
-function draw(){ if(ST)drawHome(),drawPicks(),drawHist(); drawBT(); drawLong(); drawQ(); drawQchg(); drawMy(); drawBanner(); drawBrief()}
+function draw(){ if(ST)drawHome(),drawPicks(),drawHist(); drawBT(); drawLong(); drawQ(); drawQchg(); drawMy(); drawBanner(); drawBrief(); drawCore()}
 function drawBanner(){let h='';if(ST){const now=new Date(Date.now()+9*3600e3),hm=now.getUTCHours()*100+now.getUTCMinutes(),wd=now.getUTCDay();
  if(ST.updated&&wd>=1&&wd<=5&&hm>=1010&&hm<=1540){const last=new Date(ST.updated.replace(' ','T')+':00+09:00');if(Date.now()-last>70*60e3)h+=`<div class="banner red">⚠️ 감시가 ${Math.round((Date.now()-last)/60e3)}분째 갱신되지 않았어요. 잠시 후 다시 확인하세요.</div>`}
  if(ST.paused)h+=`<div class="banner y">⏸ 연속 손절 브레이크 작동 중 — 며칠 새 매수를 쉽니다 (검증된 규칙).</div>`}$('#errbox').innerHTML=h}
