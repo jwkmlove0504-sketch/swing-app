@@ -450,7 +450,7 @@ def tick(force_scan=False, preview=False):
                                          "ret": round(ret, 2), "pnl": round(pnl)})
                 emoji = {"손절": "🔴", "익절": "🟢", "추적 익절": "🟢", "데드크로스": "🟠", "시간 정리": "⏱"}[reason]
                 title = f"{emoji} {reason} 매도: {p['name']}"
-                msg = f"{won(exit_p)} 부근 · 수익률 {ret:+.1f}% · {p['qty']}주 전량 매도하세요"
+                msg = f"{won(exit_p)} 부근 · 수익률 {ret:+.1f}% · 전량 매도하세요"
                 if reason == "시간 정리":
                     msg += f" ({ts[0]}거래일 동안 +{ts[1]}%를 못 넘어 돈을 풀어줍니다)"
                 push(title, msg, 5, ["warning"] if reason == "손절" else ["moneybag"])
@@ -524,7 +524,7 @@ def tick(force_scan=False, preview=False):
             free -= 1
             added.append(pos)
             title = f"🔵 매수 추천: {c['name']}"
-            msg = f"{won(c['price'])} 근처 {qty}주 · 손절 {won(pos['stop'])}(−{s['stop_pct']}%) · " + exit_rule_txt(s, pos["target"])
+            msg = f"{won(c['price'])} 근처 · 투자금의 1/{s['slots']} · 손절 {won(pos['stop'])}(−{s['stop_pct']}%) · " + exit_rule_txt(s, pos["target"])
             push(title, msg, 5, ["chart_with_upwards_trend"])
             alert("buy", f"{title} — {msg}")
         if not added and not preview:

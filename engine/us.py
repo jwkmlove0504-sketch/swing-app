@@ -162,7 +162,7 @@ def us_run(force=False):
         if out_:
             lines.append("팔기: " + ", ".join(f"{p['name']}({p['sym']})" for p in out_))
         if new:
-            lines.append("사기: " + ", ".join(f"{r['name']}({r['sym']})" for r in new) + f" — 종목당 약 {per_krw/10000:.0f}만 원")
+            lines.append("사기: " + ", ".join(f"{r['name']}({r['sym']})" for r in new) + " — 미국 투자금을 5등분")
         if lines:
             msg = " / ".join(lines) + " · 오늘 밤 예약 주문(카카오 소수점 금액 주문)"
             E.push(f"🇺🇸 {int(month[4:])}월 미국 TOP{N} 교체", msg, 5, ["us"])
