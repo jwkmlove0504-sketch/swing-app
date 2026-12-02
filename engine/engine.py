@@ -336,6 +336,36 @@ def won(x):
 
 
 # ─────────────── 실시간 틱 ───────────────
+def exit_rule_txt(s, start=None):
+    tr, ts = s.get("trail"), s.get("tstop")
+    parts = []
+    if s.get("target_pct"):
+        parts.append(f"목표 +{s['target_pct']}%")
+    if tr:
+        parts.append(f"+{tr[0]}%" + (f"({won(start)})" if start else "") + f" 넘으면 고점 −{tr[1]}% 추적 매도")
+    if ts:
+        parts.append(f"{ts[0]}거래일 안에 +{ts[1]}% 못 가면 정리")
+    return " · ".join(parts)
+
+
+def trail_raise(p, high, s, key="entry"):
+    """추적 손절선 갱신. 처음 발동하면 안내 문구 반환"""
+    tr = s.get("trail")
+    if not tr or high < p[key] * (1 + tr[0] / 100):
+        return None
+    new = round(high * (1 - tr[1] / 100))
+    if new <= p["stop"]:
+        return None
+    first = not p.get("trail_on")
+    old = p["stop"]
+    p["stop"], p["trail_on"] = new, True
+    if first:
+        return f"+{tr[0]}% 돌파! 카카오 손절가를 {new:,}원으로 올리세요 (이제부터 고점 −{tr[1]}% 추적)"
+    if new >= old * 1.03:
+        return f"고점 갱신 → 카카오 손절가를 {new:,}원으로 올리세요"
+    return None
+
+
 def tick(force_scan=False, preview=False):
     s = cfg()
     now = now_kst()
@@ -389,16 +419,28 @@ def tick(force_scan=False, preview=False):
             same_day = ind.d[i] == p["date"]
             lo = price if same_day else ind.l[i]
             hi = price if same_day else ind.h[i]
-            p["high"] = max(p.get("high", p["entry"]), hi)
+            # 어제까지의 최고가로 추적 손절선 갱신 (오늘 고가/저가 순서는 알 수 없으므로)
+            prev_hi = max([p.get("high", p["entry"])] + [ind.h[k] for k in range(len(ind.d)) if p["date"] < ind.d[k] < ind.d[i]])
+            raise_msg = trail_raise(p, prev_hi, s)
+            if raise_msg:
+                push(f"🟢 손절선 올리기: {p['name']}", raise_msg, 4, ["arrow_up"])
+                alert("info", f"🟢 {p['name']} — {raise_msg}")
+            held_days = sum(1 for d in ind.d if d > p["date"])
+            p["held"] = held_days
             p.update(price=price, pct=round((price / p["entry"] - 1) * 100, 2),
                      ma5=round(ind.ma5[i]), ma20=round(ind.ma20[i]), ma60=round(ind.ma60[i]))
             reason, exit_p = None, None
+            ts = s.get("tstop")
             if lo <= p["stop"]:
-                reason, exit_p = "손절", min(p["stop"], price) if same_day else p["stop"]
-            elif hi >= p["target"]:
-                reason, exit_p = "익절", p["target"]
+                exit_p = min(p["stop"], price) if same_day else min(p["stop"], ind.o[i])
+                reason = "추적 익절" if exit_p > p["entry"] else "손절"
+            elif s.get("target_pct") and hi >= p["entry"] * (1 + s["target_pct"] / 100):
+                reason, exit_p = "익절", p["entry"] * (1 + s["target_pct"] / 100)
             elif hm >= 1510 and ind.dead(i):
                 reason, exit_p = "데드크로스", price
+            elif hm >= 1510 and ts and held_days >= ts[0] and price < p["entry"] * (1 + ts[1] / 100):
+                reason, exit_p = "시간 정리", price
+            p["high"] = max(prev_hi, hi)
             if reason:
                 pnl = (exit_p - p["entry"]) * p["qty"] - exit_p * p["qty"] * COST
                 ret = (exit_p / p["entry"] - 1 - COST) * 100
@@ -406,9 +448,11 @@ def tick(force_scan=False, preview=False):
                 st["history"].insert(0, {**{k: p[k] for k in ("code", "name", "entry", "qty", "date")},
                                          "exit": round(exit_p), "out": today, "reason": reason,
                                          "ret": round(ret, 2), "pnl": round(pnl)})
-                emoji = {"손절": "🔴", "익절": "🟢", "데드크로스": "🟠"}[reason]
+                emoji = {"손절": "🔴", "익절": "🟢", "추적 익절": "🟢", "데드크로스": "🟠", "시간 정리": "⏱"}[reason]
                 title = f"{emoji} {reason} 매도: {p['name']}"
                 msg = f"{won(exit_p)} 부근 · 수익률 {ret:+.1f}% · {p['qty']}주 전량 매도하세요"
+                if reason == "시간 정리":
+                    msg += f" ({ts[0]}거래일 동안 +{ts[1]}%를 못 넘어 돈을 풀어줍니다)"
                 push(title, msg, 5, ["warning"] if reason == "손절" else ["moneybag"])
                 alert("sell", f"{title} — {msg}")
                 continue
@@ -473,20 +517,19 @@ def tick(force_scan=False, preview=False):
                 continue
             pos = {"code": c["code"], "name": c["name"], "market": c["market"], "entry": c["price"],
                    "qty": qty, "date": today, "stop": round(c["price"] * (1 - s["stop_pct"] / 100)),
-                   "target": round(c["price"] * (1 + s["target_pct"] / 100)), "price": c["price"],
+                   "target": round(c["price"] * (1 + (s["target_pct"] or (s.get("trail") or [20])[0]) / 100)), "price": c["price"],
                    "pct": 0.0, "high": c["price"], "status": "신규 매수", "level": "new", "score": c["score"]}
             st["positions"].append(pos)
             held.add(c["code"])
             free -= 1
             added.append(pos)
             title = f"🔵 매수 추천: {c['name']}"
-            msg = (f"{won(c['price'])} 근처 {qty}주 · 손절 {won(pos['stop'])}(−{s['stop_pct']}%) · "
-                   f"목표 {won(pos['target'])}(+{s['target_pct']}%)")
+            msg = f"{won(c['price'])} 근처 {qty}주 · 손절 {won(pos['stop'])}(−{s['stop_pct']}%) · " + exit_rule_txt(s, pos["target"])
             push(title, msg, 5, ["chart_with_upwards_trend"])
             alert("buy", f"{title} — {msg}")
         if not added and not preview:
             why = "시장 신호등 빨강 — 쉬어갑니다" if "red" in lights and picks else \
-                  ("빈 자리 없음 (3종목 보유 중)" if free <= 0 else "조건 맞는 종목 없음")
+                  (f"빈 자리 없음 ({s['slots']}종목 보유 중)" if free <= 0 else "조건 맞는 종목 없음")
             alert("info", f"오늘 매수 추천 없음 · {why}")
 
     # 내 계좌: 수신함 처리 + 보유 감시 (우량주 매도 판단은 하루 1번)
@@ -525,11 +568,11 @@ def tick(force_scan=False, preview=False):
     if trading_day and hm >= 1535 and st["flags"].get("close") != today:
         st["flags"]["close"] = today
         if st["positions"]:
-            lines = [f"{p['name']} {p.get('pct', 0):+.1f}%" for p in st["positions"]]
+            lines = [f"{p['name']} {p.get('pct', 0):+.1f}% (손절선 {p['stop']:,})" for p in st["positions"]]
             push("📋 오늘 마감 요약", " · ".join(lines) + f" | 누적 실현 {st['realized']:+,}원", 3, ["clipboard"])
 
-    st["settings"] = {k: s[k] for k in ("capital", "slots", "stop_pct", "target_pct", "filters",
-                                         "max_debt", "max_per", "max_pbr", "disc_days")}
+    st["settings"] = {k: s.get(k) for k in ("capital", "slots", "stop_pct", "target_pct", "filters", "trail", "tstop",
+                                             "max_debt", "max_per", "max_pbr", "disc_days")}
     st["updated"] = now.strftime("%Y-%m-%d %H:%M")
     jsave(path, st)
     print("[완료]", st["updated"], "보유", len(st["positions"]), "추천", len(st["picks"]))
@@ -701,7 +744,7 @@ def backtest():
         return
     if MODE == "exitgrid":
         sg = filtered(s.get("filters", [])) if not os.environ.get("BT_NOFILTER") else sig_by_day
-        V = [("현재: 손절−5 / 목표+20 / 데드크로스", dict(stop=5, target=20))]
+        V = [("이전: 손절−5 / 목표+20 / 데드크로스", dict(stop=5, target=20))]
         for st in (5, 7):
             for td, tg in ((10, 3), (15, 5), (20, 5), (10, 0)):
                 V.append((f"손절−{st} / 목표+20 / {td}일 안에 +{tg}% 못가면 매도", dict(stop=st, target=20, tstop=(td, tg))))
@@ -712,6 +755,7 @@ def backtest():
             V.append((f"손절−{st} / 목표+15 / 10일 +3% 시간손절", dict(stop=st, target=15, tstop=(10, 3))))
         rows = []
         for lab, kw in V:
+            kw = {"trail": None, "tstop": None, **kw}
             a = run_portfolio(data, sg, days, s, **kw)
             h1 = run_portfolio(data, sg, days[:half], s, **kw)
             h2 = run_portfolio(data, sg, days[half:], s, **kw)
@@ -743,7 +787,10 @@ def backtest():
     combos = []
     for stop in (5, 7, 10, None):
         for target in (10, 15, 20, 25):
-            combos.append(run_portfolio(data, sig_by_day, days, s, stop, target))
+            combos.append(run_portfolio(data, sig_by_day, days, s, stop, target, trail=None, tstop=None))
+    cur_r = run_portfolio(data, sig_by_day, days, s, s["stop_pct"], s["target_pct"])
+    cur_r["label"] = "현재 규칙 (추적 익절 + 시간 정리)"
+    combos.append(cur_r)
     combos.sort(key=lambda r: -r["total"])
     res = {"time": now_kst().strftime("%Y-%m-%d %H:%M"), "stocks": len(data),
            "period": f"{days[0][:4]}.{days[0][4:6]} ~ {days[-1][:4]}.{days[-1][4:6]}" if days else "",
@@ -755,11 +802,15 @@ def backtest():
         print(r["label"], r["total"], r["mdd"], r["n"], r["win"])
 
 
-def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cfg", tstop=None, trail=None, dead=True):
+def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cfg", tstop="cfg", trail="cfg", dead=True):
     """tstop=(거래일, 최소수익%): 그 기간 안에 최소수익을 못 넘으면 종가 매도
        trail=(발동%, 고점대비하락%): 발동 수익 이후 최고가 대비 하락하면 매도. target=None이면 목표 없음"""
     if brake == "cfg":
         brake = s.get("brake")
+    if tstop == "cfg":
+        tstop = s.get("tstop")
+    if trail == "cfg":
+        trail = s.get("trail")
     streak, pause_until = 0, -1
     yearly, yr_key = {}, ("", 0)
     cash = float(s["capital"])
@@ -838,7 +889,9 @@ def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cf
         yearly[yr_key[0]] = round((curve[-1] / yr_key[1] - 1) * 100, 1)
     rets = [t["ret"] for t in trades]
     years = max(0.5, len(days) / 250)
-    label = f"손절 {'-' + str(stop) + '%' if stop else '없음'} / 목표 +{target}%" + (f" / +{be_at}%부터 본전보호" if be_at else "")
+    label = f"손절 {'-' + str(stop) + '%' if stop else '없음'} / " + (f"목표 +{target}%" if target else "목표 없음") + \
+        (f" / +{be_at}%부터 본전보호" if be_at else "") + (f" / +{trail[0]}% 후 고점−{trail[1]}% 추적" if trail else "") + \
+        (f" / {tstop[0]}일 +{tstop[1]}% 시간정리" if tstop else "")
     step = max(1, len(curve) // 60)
     return {"label": label, "stop": stop, "target": target,
             "total": round((final / s["capital"] - 1) * 100, 1),
@@ -1565,14 +1618,16 @@ def build_report(code, name, mkt, kind="swing", extra=None):
     if d.get("bad"):
         d["risks"].insert(0, "최근 6개월 공시 주의: " + d["bad"][0][:30])
     if kind == "swing" and extra:
-        stop_pct, tgt_pct = extra.get("stop_pct", 5), extra.get("target_pct", 20)
+        stop_pct, tgt_pct = extra.get("stop_pct", 5), extra.get("target_pct") or ((cfg().get("trail") or [20])[0])
         px = extra.get("price", d["price"])
         d["swing"] = {k: extra.get(k) for k in ("score", "drop", "rebound", "vr", "gc", "upside", "ma5", "ma20", "ma60", "amount")}
         d["swing"].update(entry=px, stop=round(px * (1 - stop_pct / 100)), target=round(px * (1 + tgt_pct / 100)),
                           stop_pct=stop_pct, target_pct=tgt_pct, grade=extra.get("grade"))
         d["plan"] = [f"매수: {px:,.0f}원 근처, 장 마감 전(14:20~15:20) 신호 확인 후",
                      f"손절: {d['swing']['stop']:,}원 (−{stop_pct}%) — 카카오 자동 주문에 미리 걸기",
-                     f"익절: {d['swing']['target']:,}원 (+{tgt_pct}%) — 카카오 '수익률 팔기' 설정",
+                     (f"익절: {d['swing']['target']:,}원(+{tgt_pct}%)을 넘으면 앱이 '손절가 올리기' 알림 → 이후 고점 −{(cfg().get('trail') or [0, 10])[1]}%에서 매도 (수익을 길게 가져가기)"
+                      if cfg().get("trail") and not cfg().get("target_pct") else f"익절: {d['swing']['target']:,}원 (+{tgt_pct}%) — 카카오 '수익률 팔기' 설정"),
+                     (f"시간 정리: {(cfg().get('tstop') or [15, 5])[0]}거래일 안에 +{(cfg().get('tstop') or [15, 5])[1]}%를 못 넘으면 매도 알림 (돈이 오래 묶이지 않게)" if cfg().get("tstop") else "보유 기간 제한 없음"),
                      "데드크로스(5·20일선이 60일선 아래) 알림이 오면 남은 수량 매도",
                      "한 종목에 투자금의 1/5 이상 넣지 않기"]
     d["kind"] = kind
@@ -1723,18 +1778,37 @@ def update_my(M, s, full=False, hm=0):
         p["status"], p["level"] = "보유", "ok"
         key = lambda t: f"{p['id']}-{t}"
         if p["kind"] == "swing":
-            stop, tgt = p["price"] * (1 - s["stop_pct"] / 100), p["price"] * (1 + s["target_pct"] / 100)
-            p["stop"], p["target"] = round(stop), round(tgt)
+            bd = str(p.get("date", "")).replace("-", "")
+            since = [k for k in range(len(ind.d)) if ind.d[k] >= bd] or [i]
+            p.setdefault("stop", round(p["price"] * (1 - s["stop_pct"] / 100)))
+            p["stop"] = max(p["stop"], round(p["price"] * (1 - s["stop_pct"] / 100))) if not p.get("trail_on") else p["stop"]
+            prev_hi = max([p["price"]] + [ind.h[k] for k in since if k < i])
+            raise_msg = trail_raise(p, prev_hi, s, "price")
+            if raise_msg and not flags.get(key("tr%d" % p["stop"])):
+                flags[key("tr%d" % p["stop"])] = today
+                push(f"🟢 내 종목 손절선 올리기: {p['name']}", raise_msg, 4, ["arrow_up"])
+            tgt_pct = s.get("target_pct") or (s.get("trail") or [20])[0]
+            p["target"] = round(p["price"] * (1 + tgt_pct / 100))
+            stop = p["stop"]
+            held = sum(1 for d in ind.d if d > bd)
+            ts = s.get("tstop")
             if px <= stop:
-                p["status"], p["level"] = "손절가 도달", "sell"
-                if not flags.get(key("stop")):
-                    flags[key("stop")] = today
-                    push(f"🔴 내 종목 손절: {p['name']}", f"현재 {px:,.0f}원 ({p['pct']:+.1f}%) · 손절가 {stop:,.0f}원 이탈 → 매도하세요", 5, ["warning"])
-            elif px >= tgt:
+                gain = stop > p["price"]
+                p["status"], p["level"] = ("추적 손절선 도달 (수익 확정)", "take") if gain else ("손절가 도달", "sell")
+                if not flags.get(key("stop%d" % stop)):
+                    flags[key("stop%d" % stop)] = today
+                    push(f"{'🟢 내 종목 추적 익절' if gain else '🔴 내 종목 손절'}: {p['name']}",
+                         f"현재 {px:,.0f}원 ({p['pct']:+.1f}%) · 손절선 {stop:,.0f}원 이탈 → 매도하세요", 5, ["moneybag" if gain else "warning"])
+            elif s.get("target_pct") and px >= p["target"]:
                 p["status"], p["level"] = "목표가 도달", "take"
                 if not flags.get(key("tgt")):
                     flags[key("tgt")] = today
                     push(f"🟢 내 종목 익절: {p['name']}", f"현재 {px:,.0f}원 ({p['pct']:+.1f}%) · 목표가 도달 → 매도하세요", 5, ["moneybag"])
+            elif ts and held >= ts[0] and px < p["price"] * (1 + ts[1] / 100):
+                p["status"], p["level"] = f"{ts[0]}거래일 지나도 +{ts[1]}% 미만 → 정리", "sell"
+                if hm >= 1510 and not flags.get(key("time")):
+                    flags[key("time")] = today
+                    push(f"⏱ 내 종목 시간 정리: {p['name']}", f"{held}거래일 보유, {p['pct']:+.1f}% · 오래 묶인 돈을 풀어 다음 신호에 쓰세요 → 매도", 5, ["hourglass"])
             elif ind.dead(i):
                 p["status"], p["level"] = "데드크로스", "sell"
                 if hm >= 1510 and not flags.get(key("dead")):
@@ -2118,8 +2192,16 @@ def _run_mode(mode):
         quality_check()
     elif mode == "inbox":
         inbox_run()
+    elif mode == "us":
+        import us
+        us.us_run(force=True)
     elif mode == "session":
         hm = now_kst().hour * 100 + now_kst().minute
+        try:
+            import us
+            us.us_run()          # 하루 1번 (미국 종가 기준, 아침에 알림 → 밤에 예약 주문)
+        except Exception as e:
+            print("[미국 오류]", e)
         if hm < 900:
             inbox_run()
         else:
