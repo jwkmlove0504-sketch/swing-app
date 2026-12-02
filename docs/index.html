@@ -182,7 +182,8 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
    <li><b>매도:</b> 손절가(−5%) 이탈 · 목표가(+20%) 도달 · 데드크로스(5·20일선이 60일선 아래) 중 먼저 오는 것. (추적 익절 방식도 검증했지만 수익이 비슷해 단순한 이 방식을 유지)</li></ol></div>
   <div class="card"><b>🇺🇸 미국 모멘텀 TOP5 (100만 원)</b>
    <ol><li>매달 첫 거래일: 미국 대형주 약 120개 중 <b>최근 6개월 상승률 상위 5종목</b> (200일선 위만)</li>
-   <li>산 뒤 <b>최고 종가 대비 −15%</b>면 매도, 빈자리는 다음 달까지 현금</li>
+   <li>산 뒤 <b>최고 종가 대비 −15%</b>면 매도 알림, 빈자리는 다음 달까지 현금. 매도선은 주가가 오를수록 같이 올라가요.</li>
+   <li>왜 −15%? 검증에서 매도선이 없으면 수익은 연 40%지만 한때 −51%까지 빠졌고, −25%는 연 36%·−43%, <b>−15%는 연 28%·−35%로 가장 안정적</b>이었어요. 꼭대기를 미리 알 수는 없어서, 꼭대기를 지나 꺾인 것이 확인될 때 파는 방식입니다.</li>
    <li>알림은 한국 <b>아침</b>(미국 종가 기준) → 카카오에서 <b>그날 밤 예약 주문</b> (소수점·금액 주문 가능)</li>
    <li>검증 2005~2026(원화): 연 약 28%, 최대 낙폭 −35%. 과거 대형주 목록이 아닌 지금 목록으로 검증해 실제보다 좋게 나왔을 수 있어요.</li>
    <li>홈 화면 🇺🇸 카드를 누르면 순위·보유·매도 기록이 나옵니다.</li></ol></div>
@@ -198,6 +199,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
    <li><b>+20% 익절</b>은 앱이 감시해서 🟢 익절 알림을 보냅니다. 알림이 오면 바로 매도하세요. (가능하면 +20% 가격에 지정가 매도 주문을 미리 넣어 두면 더 좋습니다)</li>
    <li>🟠 <b>데드크로스</b> 알림이 오면 직접 매도</li>
    <li>실제 체결가가 조금 달라도 괜찮습니다. 앱은 "모범 포트폴리오"로 같은 규칙을 계속 따라갑니다.</li></ol></div>
+  <div class="card"><b>📤 다른 사람에게 추천하기</b><ul><li>아래 버튼을 누르면 앱 주소·알림 채널·사용법이 담긴 문구가 카톡 등으로 공유돼요.</li><li>받은 사람은 ⚙에서 자기 투자금만 넣으면 됩니다. 기록은 각자 폰에만 저장돼요.</li></ul><div class="ab"><button onclick="shareApp()">📤 추천 문구 보내기</button></div></div>
   <div class="card"><b>📰 시장 브리핑</b><ul><li>평일 08:50 아침 브리핑, 15:50 무렵 장 마감 브리핑이 알림으로 옵니다.</li><li>홈 화면 브리핑 카드를 누르면 지수·외국인/기관 매매·미국 증시·환율·업종·테마·뉴스·내 종목 뉴스를 볼 수 있어요.</li></ul></div>
   <div class="card"><b>🔔 알림 받기 (ntfy)</b>
    <ul><li>ntfy 앱 설치 → <b>+</b> → 전달받은 채널 이름 입력 → 구독</li>
@@ -246,7 +248,7 @@ function ruleTxt(s){if(!s)return '';const tr=s.trail,ts=s.tstop;return `손절 �
 const usd=v=>'$'+(+v).toLocaleString(undefined,{maximumFractionDigits:2});
 function drawUS(){const el=$('#uscard');if(!US||!US.settings){el.innerHTML='<div class="slotline">아직 데이터가 없습니다</div>';return}const P=US.positions||[],S=US.settings;
  el.innerHTML=(P.length?P.map(p=>`<div class="hr"><div class="a"><span class="nm">${p.name}<small>${p.sym}</small></span><span class="pc">${sg(p.pct||0)}</span></div>
- <div class="b"><span>매수 ${usd(p.entry)} · 현재 ${usd(p.price)}</span><span>이 아래면 매도 ${usd(p.stop)}</span></div></div>`).join(''):'<div class="slotline">보유 없음 · 다음 달 첫 거래일에 새로 고릅니다</div>')+
+ <div class="b"><span>매수 ${usd(p.entry)} · 현재 ${usd(p.price)}</span><span>매도선 ${usd(p.stop)} <b class="${p.price/p.stop-1<0.03?'dn':''}" style="font-weight:600">(${((p.stop/p.price-1)*100).toFixed(0)}%)</b></span></div></div>`).join(''):'<div class="slotline">보유 없음 · 다음 달 첫 거래일에 새로 고릅니다</div>')+
  `<div class="slotline" style="padding-top:0">종목당 ${man(U().us/5)} 원 · ${US.data_date?dd(US.data_date):'-'} 미국 종가 · 환율 ${num(US.fx)}원</div>`;
  const show=U().us>0;el.style.display=show?'':'none';$('#ush').style.display=show?'':'none'}
 function openUS(){if(!US)return;const S=US.settings,P=US.positions||[],R=US.ranks||[],H=US.history||[],A=US.alerts||[];
@@ -339,7 +341,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261202215933';
+const VERSION='20261202220158';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -417,6 +419,9 @@ const man=v=>(v/1e4).toLocaleString('ko-KR',{maximumFractionDigits:0})+'만';
 function myPos(p){const u=U(),s=ST.settings||{slots:5},h=hold()[p.code]||{},per=u.kr/(s.slots||5);
  const entry=h.price||p.entry,qty=h.qty!=null?h.qty:Math.floor(per/entry),cur=p.price||p.entry;
  return {...p,myEntry:entry,myQty:qty,mine:!!h.price,skip:!!h.skip,myStop:Math.round(entry*(1-(s.stop_pct||5)/100)),myTgt:Math.round(entry*(1+(s.target_pct||20)/100)),myPct:(cur/entry-1)*100,cur}}
+function monthReal(){const u=U(),s=ST.settings||{slots:5},H=hold(),per=u.kr/(s.slots||5),m=new Date(Date.now()+9*3600e3).toISOString().slice(0,7).replace('-','');let r=0;
+ (ST.history||[]).filter(h=>h.out>=u.start&&h.out.startsWith(m)).forEach(h=>{const o=H[h.code]||{};if(o.skip)return;const e=o.price||h.entry,q=o.qty!=null?o.qty:Math.floor(per/e);r+=(h.exit-e)*q-h.exit*q*0.003});
+ (US&&US.history||[]).filter(h=>h.out>=u.start&&h.out.startsWith(m)).forEach(h=>r+=u.us/5*(h.exit/h.entry-1));return r}
 function krMoney(){const u=U(),s=ST.settings||{slots:5},H=hold(),per=u.kr/(s.slots||5);let real=0,unreal=0;
  (ST.history||[]).filter(h=>h.out>=u.start).forEach(h=>{const o=H[h.code+'@'+h.date]||H[h.code]||{};if(o.skip)return;const e=o.price||h.entry,q=o.qty!=null?o.qty:Math.floor(per/e);real+=(h.exit-e)*q-h.exit*q*0.003});
  (ST.positions||[]).map(myPos).filter(p=>!p.skip).forEach(p=>unreal+=(p.cur-p.myEntry)*p.myQty);
@@ -429,6 +434,7 @@ function drawGoal(){const u=U(),k=krMoney(),us=usMoney(),lt=ltMoney(),assets=k.v
  $('#goalcard').innerHTML=`<div class="gt"><span class="mut" style="font-size:13px">목표: 매달 ${man(u.goal)} 원 수익</span><span class="mut" style="font-size:12px">설정 ⚙</span></div>
  <div class="gt" style="margin-top:6px"><b>${pr<1?pr.toFixed(1):pr.toFixed(0)}% 달성</b><span style="font-size:13px">지금 ${man(assets)} / 필요 ${(need/1e8).toFixed(1)}억</span></div>
  <div class="gb"><i style="width:${Math.max(1,pr)}%"></i></div>
+ <div class="mut" style="font-size:12.5px;margin-bottom:4px">이번 달 실현 손익 <b style="color:var(--t1)">${sw(Math.round(monthReal()))}</b> / 목표 ${man(u.goal)}</div>
  <div class="mut" style="font-size:12.5px">매달 ${man(u.lt+u.add)} 원씩 더 넣고 연 ${u.rate}%면 <b style="color:var(--t1)">${yrs==null?'100년 넘게':yrs<1?'1년 이내':'약 '+yrs.toFixed(0)+'년'}</b> 뒤 도달</div>`}
 function openSet(){const u=U();const f=(id,l,v,h)=>`<label class="fl">${l}</label><input class="fi" id="${id}" inputmode="numeric" value="${v.toLocaleString('ko-KR')}">${h?`<div class="mut" style="font-size:12px;margin-top:4px">${h}</div>`:''}`;
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">내 투자 설정</b><button class="back" onclick="closeSheet()">닫기</button></div>
@@ -439,7 +445,11 @@ function openSet(){const u=U();const f=(id,l,v,h)=>`<label class="fl">${l}</labe
  ${f('u_goal','목표: 매달 받고 싶은 수익 (원)',u.goal)}
  ${f('u_add','매달 추가로 넣을 돈 (적립 외, 원)',u.add)}
  <label class="fl">예상 연 수익률 (%) — 보수적으로 7~10% 권장</label><input class="fi" id="u_rate" inputmode="decimal" value="${u.rate}"></div>
- <button class="bigbtn" onclick="saveSet()">저장</button>`;$('#sheet').classList.add('on')}
+ <button class="bigbtn" onclick="saveSet()">저장</button><div class="ab"><button onclick="shareApp()">📤 다른 사람에게 앱 추천하기</button></div>`;$('#sheet').classList.add('on')}
+const APPURL='https://jwkmlove0504-sketch.github.io/swing-app/',NTFY='swing-kkm-7fa8aa67';
+async function shareApp(){const t=`📈 리치맘 스윙 앱\n${APPURL}\n\n① 위 주소를 열고 '홈 화면에 추가'\n② ntfy 앱 설치 → + → 채널 이름 ${NTFY} 구독 (매수·매도 알림)\n③ 앱 오른쪽 위 ⚙에서 내 투자금 입력\n\n※ 투자 판단을 돕는 참고 도구예요. 손익은 본인 책임입니다.`;
+ try{if(navigator.share){await navigator.share({title:'리치맘 스윙',text:t});return}}catch(e){return}
+ try{await navigator.clipboard.writeText(t);alert('추천 문구를 복사했어요. 카톡에 붙여 넣으세요.')}catch(e){prompt('아래 문구를 복사하세요',t)}}
 function saveSet(){const n=id=>+(($('#'+id).value||'0').replace(/[^0-9.]/g,''))||0;const u=U();
  Object.assign(u,{kr:n('u_kr'),us:n('u_us'),lt:n('u_lt'),goal:n('u_goal')||2000000,add:n('u_add'),rate:n('u_rate')||10});lsSet('ucfg',u);closeSheet();draw()}
 function openHold(code){const p=(ST.positions||[]).find(x=>x.code===code),c=p||(ST.picks||[]).find(x=>x.code===code);if(!c)return;const m=p?myPos(p):{myEntry:c.price,myQty:Math.floor(U().kr/5/c.price)},h=hold()[code]||{};
@@ -482,7 +492,7 @@ function drawHome(){
   return `<span><i style="background:${L[0]}"></i>${nm} ${m.chg!=null?sg(m.chg,2):''} <b style="color:${L[0]};font-weight:700">${L[1]}</b></span>`}).join('');
  $('#slotinfo').textContent=`${P.length}/${s.slots}종목 · 종목당 ${man(u.kr/s.slots)} 원`;
  let html=P.map(myPos).map(p=>{const lo=p.myStop,hi=p.myTgt,cur=p.cur,x=Math.max(0,Math.min(100,(cur-lo)/(hi-lo)*100)),e=(p.myEntry-lo)/(hi-lo)*100;
-  const tg=p.skip?['warn','안 삼']:p.level==='warn'?['warn','주의']:!p.mine?['warn','실제 매수가 입력']:null;
+  const tg=p.skip?['warn','안 삼']:cur<=lo*1.02?['sell','손절 임박']:cur>=hi*0.95?['ok','목표 임박']:p.level==='warn'?['warn','주의']:!p.mine?['warn','실제 매수가 입력']:null;
   return `<div class="hr ${p.skip?'skip':''}" onclick="this.classList.toggle('open')"><div class="a"><span class="nm">${p.name}${tg?`<span class="tag ${tg[0]}">${tg[1]}</span>`:''}<small>${p.myQty}주</small></span><span class="pc">${sg(p.myPct)}</span></div>
   <div class="bar"><span class="lo" style="width:${e}%"></span><span class="hi" style="width:${100-e}%;left:auto"></span><em style="left:${e}%"></em><i style="left:${x}%"></i></div>
   <div class="b"><span>손절 ${num(lo)}</span><span>지금 ${num(cur)}</span><span>목표 ${num(hi)}</span></div>
