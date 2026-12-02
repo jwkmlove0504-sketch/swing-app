@@ -1810,7 +1810,7 @@ def inbox_run():
     # 아침 브리핑 (평일 08:30~09:20, 하루 1번)
     flags = st.setdefault("flags", {})
     today = now.strftime("%Y%m%d")
-    if now.weekday() < 5 and 800 <= hm <= 1100 and flags.get("brief") != today:
+    if now.weekday() < 5 and 800 <= hm <= 1200 and flags.get("brief") != today:
         flags["brief"] = today
         mk = st.get("market", {})
         P = st.get("positions", [])
@@ -2095,6 +2095,8 @@ def _run_mode(mode):
             inbox_run()
         else:
             tick()
+            if hm <= 1200:      # 아침 브리핑이 아직이면 (예약 지연 대비)
+                inbox_run()
     elif mode == "my":
         my_run(full=True, hm=1100)
     elif mode == "weekly":
