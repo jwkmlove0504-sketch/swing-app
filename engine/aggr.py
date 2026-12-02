@@ -177,20 +177,20 @@ def us_index(px, fx):
                 eq = run_weights(pd.DataFrame({"a": r}), W, US_COST)
                 eq = eq[eq.index >= "2005-01-01"]
                 out.append({"name": f"{an} · {fname} · 투자비중 {int(frac*100)}%", "group": "미국 지수",
-                            **split_eval(eq, "2018-01-01")})
+                            "_eq": eq, **split_eval(eq, "2018-01-01")})
     return out
 
 
 # ─────────────── 모멘텀 순환 (미국/국내 개별주 공용) ───────────────
-def momentum(px, rets, market, look, n, freq, mfilter, trail, cost, amt=None, min_amt=None):
+def momentum(px, rets, market, look, n, freq, mfilter, trail, cost, amt=None, min_amt=None, frac=1.0, mma=200):
     idx = px.index
     mom = px.shift(21) / px.shift(21 + look) - 1          # 최근 1개월 제외 모멘텀
     ma200 = px.rolling(200).mean()
-    mkt_on = market > market.rolling(200).mean()
+    mkt_on = market > market.rolling(mma).mean()
     rd = rebal_days(idx, freq)
     Wv = np.zeros(px.shape)
     cur = {}           # 종목 → (진입 후 최고가)
-    w = 1.0 / n
+    w = frac / n
     pxv = px.values
     mkt_on = mkt_on.reindex(idx).fillna(False).values
     amt_m = amt.rolling(20).mean() if amt is not None else None
@@ -229,18 +229,17 @@ def us_momentum(px, fx):
     fxr = fx.pct_change().fillna(0)
     R = P.pct_change().mul(1 + fxr, axis=0).add(fxr, axis=0)
     out = []
-    for look in (63, 126, 231):
-        for n in (3, 5, 8):
-            for freq in ("M", "W2"):
-                for mf in (True, False):
-                    for tr in (None, 0.15, 0.25):
-                        eq, _ = momentum(P, R, px["SPY"], look, n, freq, mf, tr, US_COST)
+    for look in (126, 231):
+        for n in (3, 5, 8, 12):
+            for mma in (0, 200, 100, 50):
+                for tr in (None, 0.15, 0.25):
+                    for frac in (1.0, 0.7):
+                        eq, _ = momentum(P, R, px["SPY"], look, n, "M", mma > 0, tr, US_COST, frac=frac, mma=mma or 200)
                         eq = eq[eq.index >= "2005-01-01"]
-                        nm = (f"미국 개별주 모멘텀 · {look//21}개월 상위 {n}종목 · "
-                              f"{'월 1회' if freq=='M' else '2주 1회'} 교체 · "
-                              f"{'S&P500 200일선 필터' if mf else '필터 없음'} · "
-                              f"{'트레일링 −'+str(int(tr*100))+'%' if tr else '트레일링 없음'}")
-                        out.append({"name": nm, "group": "미국 개별주", "p": [look, n, freq, mf, tr],
+                        nm = (f"미국 개별주 모멘텀 · {look//21}개월 상위 {n}종목 · 월 1회 교체 · "
+                              f"{'S&P500 '+str(mma)+'일선 필터' if mma else '필터 없음'} · "
+                              f"{'트레일링 −'+str(int(tr*100))+'%' if tr else '트레일링 없음'} · 투자비중 {int(frac*100)}%")
+                        out.append({"name": nm, "group": "미국 개별주", "p": [look, n, mma, tr, frac], "_eq": eq,
                                     **split_eval(eq, "2018-01-01")})
     return out
 
@@ -252,14 +251,14 @@ def kr_momentum(P, A, idx):
     for look in (63, 126):
         for n in (3, 5, 8):
             for freq in ("M", "W2"):
-                for mf in (True, False):
+                for mma in (0, 200, 60, 20):
                     for tr in (None, 0.12, 0.2):
-                        eq, _ = momentum(P, R, mkt, look, n, freq, mf, tr, KR_COST, A, 30)
+                        eq, _ = momentum(P, R, mkt, look, n, freq, mma > 0, tr, KR_COST, A, 30, mma=mma or 200)
                         nm = (f"국내 개별주 모멘텀 · {look//21}개월 상위 {n}종목 · "
                               f"{'월 1회' if freq=='M' else '2주 1회'} 교체 · "
-                              f"{'코스피 200일선 필터' if mf else '필터 없음'} · "
+                              f"{'코스피 '+str(mma)+'일선 필터' if mma else '필터 없음'} · "
                               f"{'트레일링 −'+str(int(tr*100))+'%' if tr else '트레일링 없음'}")
-                        out.append({"name": nm, "group": "국내 개별주", "p": [look, n, freq, mf, tr],
+                        out.append({"name": nm, "group": "국내 개별주", "p": [look, n, freq, mma, tr], "_eq": eq,
                                     **split_eval(eq, "2024-01-01")})
     return out
 
@@ -272,10 +271,10 @@ def kr_index(etf, idx):
             continue
         base = idx["KOSDAQ"] if code == "229200" else idx["KOSPI"]
         r = etf[code].pct_change()
-        for fname, ma in (("항상 보유", None), ("200일선 위", 200), ("60일선 위", 60)):
+        for fname, ma in (("항상 보유", None), ("200일선 위", 200), ("60일선 위", 60), ("20일선 위", 20)):
             on = (base > base.rolling(ma).mean()).astype(float) if ma else pd.Series(1.0, index=base.index)
             eq = run_weights(pd.DataFrame({"a": r}), pd.DataFrame({"a": on}), KR_COST)
-            out.append({"name": f"{nm} · {fname}", "group": "국내 지수", **split_eval(eq, "2024-01-01")})
+            out.append({"name": f"{nm} · {fname}", "group": "국내 지수", "_eq": eq, **split_eval(eq, "2024-01-01")})
     return out
 
 
@@ -328,30 +327,41 @@ def main():
         groups.setdefault(r["group"], []).append(r)
     summary = {}
     for g, rs in groups.items():
-        show(f"{g} 기준선(MDD 제한 없음, 학습 CAGR 순)", best(rs, -100), 5)
-        b = best(rs, -20)
-        show(f"{g} — 학습기간 MDD −20% 이내 상위", b, 10)
-        summary[g] = b[:10]
+        show(f"{g} 기준선(MDD 제한 없음, 학습 CAGR 순)", best(rs, -100), 3)
+        b = best(rs, -25)
+        show(f"{g} — 학습기간 MDD −25% 이내 상위", b, 6)
+        summary[g] = [{k: v for k, v in r.items() if k != "_eq"} for r in b[:10]]
 
-    # 조합: 미국 최고 + 국내 최고
+    # 조합: 국내 2 : 미국 1 (같은 기간 2020-06~). 각 그룹 학습 CAGR 상위 + 학습 MDD 상위 후보끼리 모두 조합
     combos = []
-    try:
-        bu = best(groups["미국 개별주"], -20)[0]
-        bk_list = best(groups.get("국내 개별주", []), -20)
-        print("\n선택 미국:", bu["name"])
-        if bk_list:
-            bk = bk_list[0]
-            print("선택 국내:", bk["name"])
-            # 재계산
-            ea = rebuild(bu, px, fx)
-            eb = rebuild(bk, px, fx, P, A, etf, idx)
-            for wa in (1 / 3, 0.0, 1.0):          # 사용자 지정: 국내 2 : 미국 1
-                eq = combo(ea, eb, wa)
-                m = metrics(eq)
-                combos.append({"us": wa, "m": m})
-                print(f"  미국 {int(wa*100)} / 국내 {int((1-wa)*100)} → {m['cagr']}% / MDD {m['mdd']}% / {m['years']}")
-    except Exception as e:
-        print("[조합 실패]", e)
+    def cands(gs, k=12):
+        rs = [r for g in gs for r in groups.get(g, []) if r["learn"]]
+        a = sorted(rs, key=lambda r: r["learn"]["cagr"], reverse=True)[:k]
+        b = sorted([r for r in rs if r["learn"]["mdd"] >= -25], key=lambda r: r["learn"]["cagr"], reverse=True)[:k]
+        seen, out_ = set(), []
+        for r in a + b:
+            if r["name"] not in seen:
+                seen.add(r["name"]); out_.append(r)
+        return out_
+    KR = cands(["국내 개별주", "국내 지수"])
+    US = cands(["미국 개별주", "미국 지수"])
+    for k in KR:
+        for u in US:
+            eq = combo(u["_eq"], k["_eq"], 1 / 3)
+            eq = eq[eq.index >= "2021-01-01"]
+            combos.append({"kr": k["name"], "us": u["name"], "full": metrics(eq),
+                           "learn": metrics(eq[eq.index < "2024-01-01"]), "test": metrics(eq[eq.index >= "2024-01-01"])})
+    print("\n=== 국내2:미국1 조합 (2021~2026) — 학습(21~23) MDD −20% 이내, 학습 CAGR 순")
+    ok = sorted([c for c in combos if c["learn"]["mdd"] >= -20], key=lambda c: c["learn"]["cagr"], reverse=True)
+    for c in ok[:15]:
+        print(f"국내: {c['kr']}\n미국: {c['us']}\n   학습 {c['learn']['cagr']}%/{c['learn']['mdd']}% | 검증 {c['test']['cagr']}%/{c['test']['mdd']}% | 전체 {c['full']['cagr']}%/{c['full']['mdd']}% {c['full']['years']}")
+    print("\n=== 국내2:미국1 조합 — 전체기간 MDD −20% 이내, 전체 CAGR 순 (참고: 사후 선택이라 낙관적)")
+    ok2 = sorted([c for c in combos if c["full"]["mdd"] >= -20], key=lambda c: c["full"]["cagr"], reverse=True)
+    for c in ok2[:10]:
+        print(f"국내: {c['kr']}\n미국: {c['us']}\n   학습 {c['learn']['cagr']}%/{c['learn']['mdd']}% | 검증 {c['test']['cagr']}%/{c['test']['mdd']}% | 전체 {c['full']['cagr']}%/{c['full']['mdd']}% {c['full']['years']}")
+    for r in rows:
+        r.pop("_eq", None)
+    combos = ok[:30]
 
     out = {"made": time.strftime("%Y-%m-%d %H:%M"), "summary": summary, "combos": combos,
            "all": [{k: v for k, v in r.items()} for r in rows]}
