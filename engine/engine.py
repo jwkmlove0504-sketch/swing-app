@@ -1564,8 +1564,79 @@ def quality_run():
         if out:
             msg.append("제외: " + ", ".join(f"{o['name']}({o['why']})" for o in out))
         push("🔄 우량주 추천 변경", " · ".join(msg), 4, ["arrows_counterclockwise"])
+    # 매도 점검 (매수가와 무관한 신호) — TOP10 + 최근 1년 안에 빠진 종목
+    try:
+        q_sell_checks(res, old, dall)
+    except Exception as e:
+        print("[우량주 매도 점검 오류]", e)
     jsave(path, res)
     print("[우량주] TOP10:", [(d["name"], d["total"]) for d in picks], "편입", added, "제외", out)
+
+
+def q_sig(d, qrows):
+    """우량주 매도 점검: 매수가와 무관한 신호 [(등급, 문장)]"""
+    out = []
+    keys, rows = qrows if qrows else ([], {})
+    op = rows.get("영업이익", {}) if rows else {}
+    if keys:
+        a = op.get(keys[-1])
+        if a is not None and a < 0:
+            out.append(("sell", f"최근 분기({keys[-1][:4]}.{keys[-1][4:]}) 영업적자 → 매도"))
+        elif len(keys) >= 5:
+            b = op.get(keys[-5])
+            if a is not None and b and b > 0 and a / b - 1 <= -0.3:
+                out.append(("warn", f"분기 영업이익 1년 전보다 {(a / b - 1) * 100:.0f}% → 다음 분기도 줄면 절반 매도"))
+    if d.get("bad"):
+        b0 = d["bad"][0]
+        out.append(("sell", "악재 공시: " + (b0 if isinstance(b0, str) else str(b0.get("t", b0)))[:30] + " → 매도"))
+    if d.get("above200") is False and (d.get("dd") or 0) < -35:
+        out.append(("warn", f"추세 붕괴 (200일선 아래, 고점 대비 {d['dd']:.0f}%)"))
+    if d.get("target") and d.get("price") and d["price"] >= d["target"]:
+        out.append(("take", "증권사 목표주가 도달"))
+    return out
+
+
+def q_sell_checks(res, old, dall):
+    today = now_kst().strftime("%Y%m%d")
+    cutoff = (now_kst() - timedelta(days=365)).strftime("%Y-%m-%d")
+    dropped = {}
+    for ch in res.get("changes", []):
+        if ch["d"] < cutoff:
+            continue
+        for o in ch.get("out", []):
+            if o["code"] not in dropped and o["code"] not in {d["code"] for d in res["picks"]}:
+                dropped[o["code"]] = {"code": o["code"], "name": o["name"], "why": o["why"], "out": ch["d"]}
+    flags = old.get("sell_flags", {})
+    newflags = {}
+    rows = []
+    for d in res["picks"]:
+        rows.append(d)
+    for c, x in dropped.items():
+        d = dall.get(c)
+        if d:
+            x.update({k: d.get(k) for k in ("price", "above200", "dd", "target", "bad", "ma200", "market")})
+        else:
+            try:
+                ind = Ind(get_candles(c, 260))
+                i = len(ind.c) - 1
+                ma200 = sum(ind.c[-200:]) / 200
+                x.update(price=ind.c[i], above200=ind.c[i] > ma200, dd=round((ind.c[i] / max(ind.h[-250:]) - 1) * 100, 1))
+            except Exception:
+                pass
+        rows.append(x)
+    for d in rows:
+        try:
+            qr = get_fin(d["code"], "quarter")
+        except Exception:
+            qr = None
+        d["checks"] = [list(t) for t in q_sig(d, qr)]
+        for g, t in d["checks"]:
+            k = f"{d['code']}:{t[:14]}"
+            newflags[k] = flags.get(k, today)
+            if g == "sell" and k not in flags:
+                push(f"🔴 우량주 점검: {d['name']}", f"{t} — 이 종목을 갖고 있다면 매도하세요", 5, ["warning"])
+    res["dropped"] = list(dropped.values())
+    res["sell_flags"] = newflags
 
 
 def quality_check():
