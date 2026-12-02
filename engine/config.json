@@ -2,7 +2,7 @@
  "capital": 2000000,
  "slots": 5,
  "stop_pct": 5,
- "target_pct": 0,
+ "target_pct": 20,
  "app_url": "https://jwkmlove0504-sketch.github.io/swing-app/",
  "ntfy_topic": "swing-kkm-7fa8aa67",
  "filters": [
@@ -19,14 +19,6 @@
  "brake": [
   3,
   10
- ],
- "trail": [
-  10,
-  10
- ],
- "tstop": [
-  15,
-  5
  ],
  "us": {
   "on": true,

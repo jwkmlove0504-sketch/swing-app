@@ -170,7 +170,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
    <li><b>재무·공시 필터:</b> ① 최근 4분기 영업이익·순이익 흑자 ② 부채비율 200% 이하 ③ 최근 90일 악재 공시(유상증자·전환사채·감자·관리종목·횡령·배임·감사의견 등) 없음 ④ 거래정지 종목 제외 (PER·PBR은 검증 결과 수익을 안정시키지 못해 표시만 하고 거르지 않음) — 하나라도 걸리면 [추천 → 걸러진 종목]으로 빠집니다.</li>
    <li><b>연속 손절 브레이크:</b> 3번 연속 손절이 나면 10거래일(약 2주) 새 매수를 쉽니다. 검증에서 수익 +27% → +41%, 최대 낙폭 −12% → −9%로 좋아졌어요.</li>
    <li><b>시장 신호등:</b> 코스피·코스닥 <b>지수</b>의 추세입니다. 🟢 지수가 20일선 위 + 5일선이 20일선 위 = 상승 추세 / 🔴 지수가 60일선 아래 + 5일선이 20일선 아래 = 하락 추세 / 🟡 그 사이. <span style="color:var(--red)">빨강</span>이면 그 시장 종목은 새로 사지 않습니다. (리치맘: "꼬꾸라질 때는 쉰다")</li>
-   <li><b>매도 (2026-12 개선):</b> ① 손절 −5% ② <b>+10%를 넘으면 손절가를 따라 올림</b>(고점 −10%) — 크게 오르는 종목은 더 길게 ③ <b>15거래일 안에 +5%를 못 넘으면 정리</b> — 돈이 오래 묶이지 않게 ④ 데드크로스. 검증: 수익은 비슷(+38%), 평균 보유 13일 → 8일, 최대 낙폭 −11%.</li></ol></div>
+   <li><b>매도:</b> 손절가(−5%) 이탈 · 목표가(+20%) 도달 · 데드크로스(5·20일선이 60일선 아래) 중 먼저 오는 것. (추적 익절 방식도 검증했지만 수익이 비슷해 단순한 이 방식을 유지)</li></ol></div>
   <div class="card"><b>🇺🇸 미국 모멘텀 TOP5 (100만 원)</b>
    <ol><li>매달 첫 거래일: 미국 대형주 약 120개 중 <b>최근 6개월 상승률 상위 5종목</b> (200일선 위만)</li>
    <li>산 뒤 <b>최고 종가 대비 −15%</b>면 매도, 빈자리는 다음 달까지 현금</li>
@@ -185,9 +185,9 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
    <b>🏢 국내 우량주 매도 시점 (보유 기록한 종목만)</b><ul><li>🔴 매도 검토: 분기 영업적자 전환, 악재 공시(유상증자·감자·횡령 등)</li><li>🟠 주의: 분기 영업이익이 1년 전보다 −30% 이하, 추세 붕괴(200일선 아래 + 고점 대비 −35%)</li><li>🟢 차익실현: 증권사 목표주가 도달 + 30% 이상 수익 → 1/3, +100% → 절반</li><li>📢 새 분기 실적이 나오면 바로 알림</li></ul></div>
   <div class="card"><b>📱 카카오페이증권에서 할 일</b>
    <ol><li>🔵 <b>매수 추천</b> 알림 → 알림 속 가격 근처에서 수량만큼 매수 (장 마감 전 14:20~15:20)</li>
-   <li>매수 직후 <b>손절가(−5%)</b>만 카카오 자동매도에 입력 — 목표가는 걸지 않습니다.</li>
-   <li>🟢 <b>손절선 올리기</b> 알림이 오면 카카오 손절가를 알림 속 값으로 바꾸기 (수익 지키기)</li>
-   <li>🟠 <b>데드크로스</b> · ⏱ <b>시간 정리</b> 알림이 오면 직접 매도</li>
+   <li>카카오 <b>자동 감시 주문은 −5% 손절</b>에 거세요 (손실 방어가 더 중요 — 검증에서 손절이 익절보다 2배 많았음).</li>
+   <li><b>+20% 익절</b>은 앱이 감시해서 🟢 익절 알림을 보냅니다. 알림이 오면 바로 매도하세요. (가능하면 +20% 가격에 지정가 매도 주문을 미리 넣어 두면 더 좋습니다)</li>
+   <li>🟠 <b>데드크로스</b> 알림이 오면 직접 매도</li>
    <li>실제 체결가가 조금 달라도 괜찮습니다. 앱은 "모범 포트폴리오"로 같은 규칙을 계속 따라갑니다.</li></ol></div>
   <div class="card"><b>📰 시장 브리핑</b><ul><li>평일 08:50 아침 브리핑, 15:50 무렵 장 마감 브리핑이 알림으로 옵니다.</li><li>홈 화면 브리핑 카드를 누르면 지수·외국인/기관 매매·미국 증시·환율·업종·테마·뉴스·내 종목 뉴스를 볼 수 있어요.</li></ul></div>
   <div class="card"><b>🔔 알림 받기 (ntfy)</b>
@@ -331,7 +331,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261202212447';
+const VERSION='20261202213248';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];

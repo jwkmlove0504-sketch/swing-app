@@ -788,9 +788,10 @@ def backtest():
     for stop in (5, 7, 10, None):
         for target in (10, 15, 20, 25):
             combos.append(run_portfolio(data, sig_by_day, days, s, stop, target, trail=None, tstop=None))
-    cur_r = run_portfolio(data, sig_by_day, days, s, s["stop_pct"], s["target_pct"])
-    cur_r["label"] = "현재 규칙 (추적 익절 + 시간 정리)"
-    combos.append(cur_r)
+    if s.get("trail") or s.get("tstop"):
+        cur_r = run_portfolio(data, sig_by_day, days, s, s["stop_pct"], s["target_pct"])
+        cur_r["label"] = "현재 규칙 (추적 익절 + 시간 정리)"
+        combos.append(cur_r)
     combos.sort(key=lambda r: -r["total"])
     res = {"time": now_kst().strftime("%Y-%m-%d %H:%M"), "stocks": len(data),
            "period": f"{days[0][:4]}.{days[0][4:6]} ~ {days[-1][:4]}.{days[-1][4:6]}" if days else "",
