@@ -1,0 +1,40 @@
+name: session
+# 평일 08시대부터 시작해 장 마감(16:00)까지 스스로 10분마다 반복 실행
+# (GitHub 예약 실행이 밀리거나 빠져도 한 번만 시작되면 하루 종일 감시)
+on:
+  schedule:
+    - cron: "7,22,37,52 23 * * 0-4"   # 한국 평일 08:07~08:52
+    - cron: "7,22,37,52 0-6 * * 1-5"  # 한국 평일 09:07~15:52 (앞 실행이 빠졌을 때 대비)
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: session
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: loop until market close
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          git config user.name "swing-bot"
+          git config user.email "swing-bot@users.noreply.github.com"
+          end=$(( $(date +%s) + 340*60 ))
+          while [ $(date +%s) -lt $end ]; do
+            H=$(TZ=Asia/Seoul date +%H%M); D=$(TZ=Asia/Seoul date +%u)
+            if [ "$D" -gt 5 ] || [ "$H" -ge 1600 ] || [ "$H" -lt 0800 ]; then echo "장 시간 아님 - 종료"; break; fi
+            git pull --rebase -q || true
+            python engine/engine.py session || true
+            git add docs/data
+            if ! git diff --cached --quiet; then
+              git commit -qm "session $(TZ=Asia/Seoul date +%m-%d_%H:%M)"
+              for i in 1 2 3; do git push -q && break; git pull --rebase -q; sleep 3; done
+            fi
+            sleep 540
+          done

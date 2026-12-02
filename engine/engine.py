@@ -1793,6 +1793,13 @@ def light_txt(l):
 def inbox_run():
     now = now_kst()
     hm = now.hour * 100 + now.minute
+    if MODE == "inbox" and now.weekday() < 5 and 900 <= hm <= 1555:
+        st = jload(os.path.join(DOCS_DATA, "state.json"), {})
+        if st.get("updated"):
+            last = datetime.strptime(st["updated"], "%Y-%m-%d %H:%M").replace(tzinfo=KST)
+            if (now - last).total_seconds() > 40 * 60:
+                health_alert("stale", f"장중 감시가 {int((now - last).total_seconds() // 60)}분째 멈춰 있어요. 자동 복구를 기다리는 중입니다.")
+        return
     M = my_run(full=False, hm=hm)
     st = jload(os.path.join(DOCS_DATA, "state.json"), {})
     # 감시 멈춤 점검 (평일 장중인데 1시간 10분 넘게 갱신 없음)
@@ -1803,7 +1810,7 @@ def inbox_run():
     # 아침 브리핑 (평일 08:30~09:20, 하루 1번)
     flags = st.setdefault("flags", {})
     today = now.strftime("%Y%m%d")
-    if now.weekday() < 5 and 830 <= hm <= 920 and flags.get("brief") != today:
+    if now.weekday() < 5 and 800 <= hm <= 1100 and flags.get("brief") != today:
         flags["brief"] = today
         mk = st.get("market", {})
         P = st.get("positions", [])
@@ -2082,6 +2089,12 @@ def _run_mode(mode):
         quality_check()
     elif mode == "inbox":
         inbox_run()
+    elif mode == "session":
+        hm = now_kst().hour * 100 + now_kst().minute
+        if hm < 900:
+            inbox_run()
+        else:
+            tick()
     elif mode == "my":
         my_run(full=True, hm=1100)
     elif mode == "weekly":

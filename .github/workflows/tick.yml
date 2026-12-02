@@ -1,7 +1,5 @@
 name: tick
 on:
-  schedule:
-    - cron: "*/10 0-6 * * 1-5"   # 평일 09:00~15:59 KST, 10분마다
   workflow_dispatch:
     inputs:
       mode:
