@@ -20,12 +20,12 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -q numpy pandas
       - run: |
-          if [ "${{ github.event.inputs.mode }}" = "longrun" ]; then BT_COUNT=1550 python engine/engine.py longrun; elif [ "${{ github.event.inputs.mode }}" = "strict" ]; then BT_STRICT=1 BT_COUNT=1550 python engine/engine.py longrun; else python engine/research.py; fi
+          if [ "${{ github.event.inputs.mode }}" = "longrun" ]; then BT_COUNT=1550 python engine/engine.py longrun; elif [ "${{ github.event.inputs.mode }}" = "strict" ]; then BT_STRICT=1 BT_COUNT=1550 python engine/engine.py longrun; elif [ "${{ github.event.inputs.mode }}" = "limitup" ]; then python engine/research.py limitup; else python engine/research.py; fi
       - name: save
         run: |
           git config user.name "swing-bot"
           git config user.email "swing-bot@users.noreply.github.com"
-          git add docs/data/research.json || true
+          git add docs/data/research.json docs/data/limitup.json || true
           git diff --cached --quiet && exit 0
           git commit -m "research $(TZ=Asia/Seoul date +%m-%d_%H:%M)"
           for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done

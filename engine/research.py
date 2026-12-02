@@ -287,5 +287,72 @@ def portfolio(b, S, data, capital=3_000_000, slots=5):
             "oos_total": oos_t, "oos_mdd": oos_m, "years": {**y1, **y2}}
 
 
+
+
+
+# ═══════════════ 익일 상한가 연구 ═══════════════
+def limitup():
+    t0 = time.time()
+    uni = E.get_universe(40)          # 시장별 최대 2,000종목 (소형주 포함)
+    print(f"[상한가] {len(uni)}종목 수집")
+    data = {}
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        for u, df in zip(uni, ex.map(lambda u: load(u[0]), uni)):
+            if df is not None:
+                data[u[0]] = (u, indicators(df))
+    print(f"[상한가] {len(data)}종목 · {time.time() - t0:.0f}초")
+    groups = {}
+    total_days, total_lu = 0, 0
+    for code, (u, df) in data.items():
+        c, o, h, l, v = df.c.values, df.o.values, df.h.values, df.l.values, df.v.values
+        vma, hi250, amt = df.vma20.values, df.hi250p.values, df.amt20.values
+        for i in range(251, len(c) - 1):
+            p = c[i - 1]
+            if p <= 0 or c[i] < 500:
+                continue
+            r = c[i] / p - 1
+            nxt_lu = c[i + 1] / c[i] - 1 >= 0.295
+            total_days += 1
+            total_lu += nxt_lu
+            vr = v[i] / vma[i] if vma[i] and vma[i] > 0 else 0
+            tags = []
+            if r >= 0.295:
+                tags.append("오늘 상한가")
+                if c[i] > hi250[i]:
+                    tags.append("오늘 상한가 + 52주 신고가")
+                if vr >= 10:
+                    tags.append("오늘 상한가 + 거래량 10배↑")
+            elif r >= 0.15:
+                tags.append("오늘 +15~29%")
+                if vr >= 5:
+                    tags.append("오늘 +15~29% + 거래량 5배↑")
+                if h[i] / p - 1 >= 0.295:
+                    tags.append("장중 상한가 찍고 밀림")
+            elif r >= 0.07 and vr >= 5 and c[i] > hi250[i]:
+                tags.append("+7%↑ + 거래량 5배 + 52주 신고가")
+            for t in tags:
+                g = groups.setdefault(t, {"n": 0, "lu": 0, "gap": [], "cc": [], "best": []})
+                g["n"] += 1
+                g["lu"] += nxt_lu
+                g["gap"].append(o[i + 1] / c[i] - 1)      # 다음날 시가 (오늘 종가에 샀을 때)
+                g["cc"].append(c[i + 1] / c[i] - 1)       # 다음날 종가
+                g["best"].append(h[i + 1] / c[i] - 1)
+    out = {"time": E.now_kst().strftime("%Y-%m-%d %H:%M"), "stocks": len(data),
+           "base": {"days": total_days, "lu": total_lu, "rate": round(total_lu / max(1, total_days) * 100, 3)}, "groups": []}
+    print(f"[상한가] 기본 확률: 아무 종목이나 다음날 상한가 {total_lu}/{total_days} = {out['base']['rate']}%")
+    for t, g in groups.items():
+        gap, cc = np.array(g["gap"]) * 100, np.array(g["cc"]) * 100
+        row = {"tag": t, "n": g["n"], "lu_rate": round(g["lu"] / g["n"] * 100, 1),
+               "gap_avg": round(float(gap.mean()), 2), "cc_avg": round(float(cc.mean() - COST * 100), 2),
+               "cc_med": round(float(np.median(cc)), 2), "cc_win": round(float((cc > COST * 100).mean() * 100), 1),
+               "cc_p10": round(float(np.percentile(cc, 10)), 1), "cc_worst": round(float(cc.min()), 1)}
+        out["groups"].append(row)
+        print(f"[LU] {t:<26} n{row['n']:>6} 다음날상한가 {row['lu_rate']:>5}% | 종가매수→다음날종가 평균 {row['cc_avg']:>6}% 중앙 {row['cc_med']:>6}% 수익확률 {row['cc_win']:>5}% 하위10% {row['cc_p10']:>6}% 최악 {row['cc_worst']}% | 시가갭 {row['gap_avg']}%")
+    E.jsave(os.path.join(E.DOCS_DATA, "limitup.json"), out)
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == "limitup":
+        limitup()
+    else:
+        main()
