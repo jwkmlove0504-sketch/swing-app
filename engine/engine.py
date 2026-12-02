@@ -699,6 +699,28 @@ def backtest():
             lab = "브레이크 없음" if not br else f"{br[0]}연속 손절 → {br[1]}거래일 쉬기"
             print(f"[BRAKE] {lab:<22} 전체 {a['total']:>6}% 앞 {h1['total']:>6}% 뒤 {h2['total']:>6}% 낙폭 {a['mdd']:>6}% 거래 {a['n']}")
         return
+    if MODE == "exitgrid":
+        sg = filtered(s.get("filters", [])) if not os.environ.get("BT_NOFILTER") else sig_by_day
+        V = [("현재: 손절−5 / 목표+20 / 데드크로스", dict(stop=5, target=20))]
+        for st in (5, 7):
+            for td, tg in ((10, 3), (15, 5), (20, 5), (10, 0)):
+                V.append((f"손절−{st} / 목표+20 / {td}일 안에 +{tg}% 못가면 매도", dict(stop=st, target=20, tstop=(td, tg))))
+            for act, tr in ((8, 5), (10, 7), (15, 8), (10, 10), (5, 5)):
+                V.append((f"손절−{st} / +{act}% 넘으면 고점−{tr}% 추적 매도(목표 없음)", dict(stop=st, target=None, trail=(act, tr))))
+                V.append((f"손절−{st} / +{act}% 넘으면 고점−{tr}% 추적 + 15일 +5% 시간손절", dict(stop=st, target=None, trail=(act, tr), tstop=(15, 5))))
+            V.append((f"손절−{st} / 목표+10 / 데드크로스", dict(stop=st, target=10)))
+            V.append((f"손절−{st} / 목표+15 / 10일 +3% 시간손절", dict(stop=st, target=15, tstop=(10, 3))))
+        rows = []
+        for lab, kw in V:
+            a = run_portfolio(data, sg, days, s, **kw)
+            h1 = run_portfolio(data, sg, days[:half], s, **kw)
+            h2 = run_portfolio(data, sg, days[half:], s, **kw)
+            rows.append((a["total"], lab, h1["total"], h2["total"], a["mdd"], a["n"], a["win"], a["days"], a["yearly"], a["why"]))
+        rows.sort(reverse=True)
+        print(f"[EXIT] 기간 {days[0]}~{days[-1]}, 반 {days[half]}")
+        for r in rows:
+            print(f"[EXIT] {r[1]:<44} 전체 {r[0]:>6}% 앞 {r[2]:>6}% 뒤 {r[3]:>6}% 낙폭 {r[4]:>6}% 거래 {r[5]:>3} 승률 {r[6]}% 보유 {r[7]}일 {r[8]} {r[9]}")
+        return
     if MODE == "maxgrid":
         rows = []
         for fl, fset in (("필터없음", []), ("악재공시만", ["disc"]), ("흑자+부채+공시", ["earn", "debt", "disc"])):
@@ -733,7 +755,9 @@ def backtest():
         print(r["label"], r["total"], r["mdd"], r["n"], r["win"])
 
 
-def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cfg"):
+def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cfg", tstop=None, trail=None, dead=True):
+    """tstop=(거래일, 최소수익%): 그 기간 안에 최소수익을 못 넘으면 종가 매도
+       trail=(발동%, 고점대비하락%): 발동 수익 이후 최고가 대비 하락하면 매도. target=None이면 목표 없음"""
     if brake == "cfg":
         brake = s.get("brake")
     streak, pause_until = 0, -1
@@ -758,10 +782,15 @@ def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cf
                 sp = max(sp or 0, p["e"])
             if sp is not None and ind.l[i] <= sp:
                 ex, why = min(ind.o[i], sp), ("손절" if sp < p["e"] else "본전")
-            elif ind.h[i] >= p["e"] * (1 + target / 100):
+            elif target and ind.h[i] >= p["e"] * (1 + target / 100):
                 ex, why = p["e"] * (1 + target / 100), "익절"
-            elif ind.dead(i):
+            elif trail and p.get("hi", 0) >= p["e"] * (1 + trail[0] / 100) and ind.l[i] <= p["hi"] * (1 - trail[1] / 100):
+                ex, why = min(ind.o[i], p["hi"] * (1 - trail[1] / 100)), "익절"
+            elif dead and ind.dead(i):
                 ex, why = ind.c[i], "데드크로스"
+            elif tstop and i - p["i"] >= tstop[0] and ind.c[i] < p["e"] * (1 + tstop[1] / 100):
+                ex, why = ind.c[i], "시간"
+            p["hi"] = max(p.get("hi", p["e"]), ind.h[i])
             if not ex and be_at and ind.h[i] >= p["e"] * (1 + be_at / 100):
                 p["be"] = True
             if ex:
@@ -818,7 +847,7 @@ def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cf
             "win": round(sum(r > 0 for r in rets) / len(rets) * 100, 1) if rets else 0,
             "avg": round(sum(rets) / len(rets), 2) if rets else 0,
             "days": round(sum(t["days"] for t in trades) / len(trades), 1) if trades else 0,
-            "why": {w: sum(t["why"] == w for t in trades) for w in ("익절", "손절", "데드크로스", "본전")}, "be_at": be_at, "yearly": yearly,
+            "why": {w: sum(t["why"] == w for t in trades) for w in ("익절", "손절", "데드크로스", "본전", "시간")}, "be_at": be_at, "yearly": yearly,
             "curve": curve[::step]}
 
 
@@ -1993,7 +2022,7 @@ MODE = sys.argv[1] if len(sys.argv) > 1 else "tick"
 def _run_mode(mode):
     if False:
         pass
-    elif mode in ("backtest", "stopgrid", "maxgrid", "brakegrid", "longrun"):
+    elif mode in ("backtest", "stopgrid", "maxgrid", "brakegrid", "longrun", "exitgrid"):
         backtest()
     elif mode == "diag":
         for u in ["https://finance.naver.com/sise/sise_market_sum.nhn?sosok=0&page=1",
