@@ -31,8 +31,9 @@ US_ETF = "QQQ SPY IEF SHY TLT GLD EFA".split()
 
 
 # ─────────────── 데이터 ───────────────
-def yahoo(sym, rng="max"):
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range={rng}&interval=1d&events=split,div"
+def yahoo(sym):
+    url = (f"https://query{1 + hash(sym) % 2}.finance.yahoo.com/v8/finance/chart/{sym}"
+           f"?period1=1072915200&period2={int(time.time())}&interval=1d&events=split,div")
     for i in range(3):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20) as r:
@@ -42,7 +43,11 @@ def yahoo(sym, rng="max"):
             adj = res["indicators"].get("adjclose", [{}])[0].get("adjclose") or res["indicators"]["quote"][0]["close"]
             s = pd.Series(adj, index=pd.to_datetime(ts, unit="s").normalize(), dtype=float)
             s = s[~s.index.duplicated(keep="last")].dropna()
-            return s[s > 0]
+            s = s[s > 0]
+            gap = pd.Series(s.index).diff().dt.days.median()
+            if gap > 4:
+                raise ValueError(f"일봉 아님 (간격 {gap}일, {len(s)}개)")
+            return s
         except Exception as e:
             last = e
             time.sleep(2 * (i + 1))
@@ -64,7 +69,7 @@ def naver(code, count=1600):
 
 def load_us():
     syms = US_STOCKS + US_ETF + ["KRW=X"]
-    with ThreadPoolExecutor(8) as ex:
+    with ThreadPoolExecutor(4) as ex:
         got = dict(zip(syms, ex.map(yahoo, syms)))
     got = {k: v for k, v in got.items() if v is not None and len(v) > 300}
     fx = got.pop("KRW=X")
