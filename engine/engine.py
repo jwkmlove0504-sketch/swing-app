@@ -2348,7 +2348,7 @@ def _run_mode(mode):
     elif mode in ("brief", "brief_morning"):
         market_brief("morning" if mode == "brief_morning" else "close")
     elif mode == "ping":
-        push("✅ 리치맘 스윙 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
+        push("✅ 딱알림 연결 완료", "이 알림이 보이면 설정 끝! 평일 장중에 매수·매도 신호를 보내드립니다.", 4, ["white_check_mark"])
         t = cfg().get("ntfy_topic", "")
         try:
             r = http_get(f"https://ntfy.sh/{t}/json?poll=1&since=2h")

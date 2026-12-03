@@ -62,6 +62,52 @@ def _grade(prev, cs):
     return True
 
 
+GOOD = ("공급계약", "수주", "영업실적", "잠정", "실적", "무상증자", "자기주식", "자사주", "특허", "품목허가", "허가", "승인",
+        "임상", "인수", "합병", "신규시설", "투자판단", "기술이전", "라이선스", "MOU", "협약")
+
+
+def catalyst(code, today):
+    """오늘 재료: 공시 재료 / 뉴스만 / 재료 불명"""
+    disc, news, themes = [], [], []
+    try:
+        disc = [t for d, t in E.get_disc(code) if d == today][:4]
+    except Exception:
+        pass
+    try:
+        j = E.jget(f"https://m.stock.naver.com/api/news/stock/{code}?pageSize=5")
+        for grp in j[:5]:
+            for it in grp.get("items", [])[:1]:
+                if (it.get("datetime") or "")[:8] == today:
+                    news.append({"t": it.get("titleFull") or it.get("title"), "o": it.get("officeName"), "u": it.get("mobileNewsUrl")})
+    except Exception:
+        pass
+    try:
+        j = E.jget(f"https://m.stock.naver.com/api/stock/{code}/integration")
+        for k, v in j.items():
+            if "theme" in k.lower() and isinstance(v, list):
+                themes = [x.get("themeName") or x.get("name") for x in v if isinstance(x, dict)][:3]
+    except Exception:
+        pass
+    good = [t for t in disc if any(w in t for w in GOOD)]
+    cat = "공시 재료" if good else "뉴스·테마" if (news or themes) else "재료 불명"
+    return {"cat": cat, "disc": disc[:3], "news": news[:3], "themes": [t for t in themes if t]}
+
+
+def cat_stats(rows):
+    out = {}
+    for h in rows:
+        if not h.get("next"):
+            continue
+        k = ("✅ " if h.get("ok") else "") + h.get("cat", "재료 불명")
+        g = out.setdefault(k, {"n": 0, "limit": 0, "sum": 0.0, "win": 0})
+        g["n"] += 1
+        g["limit"] += 1 if h["limit"] else 0
+        g["sum"] += h["ret_close"]
+        g["win"] += 1 if h["ret_close"] > 0.3 else 0
+    return [{"k": k, "n": g["n"], "limit": g["limit"], "avg": round(g["sum"] / g["n"] - 0.3, 1), "win": g["win"]}
+            for k, g in sorted(out.items(), key=lambda x: -x[1]["n"])]
+
+
 def lu_run(force=False):
     path = os.path.join(E.DOCS_DATA, "lu.json")
     S = E.jload(path, {})
@@ -84,6 +130,13 @@ def lu_run(force=False):
                 _grade(h, E.get_candles(h["code"], 10))
             except Exception as e:
                 print("[단타 성적 오류]", h["name"], e)
+    S.setdefault("cand_hist", [])
+    for h in S["cand_hist"][:80]:
+        if "next" not in h and h.get("date") != today:
+            try:
+                _grade(h, E.get_candles(h["code"], 10))
+            except Exception:
+                pass
     # 2) 오늘 후보
     cands = []
     for r in _up_list():
@@ -108,6 +161,16 @@ def lu_run(force=False):
         r["ok"] = r["new_high"] and r["at_close"] and not r["bad"] and amt >= 50
         cands.append(r)
     cands.sort(key=lambda r: (not r["ok"], -r["amt"]))
+    for r in cands[:15]:
+        try:
+            r.update(catalyst(r["code"], today))
+        except Exception as e:
+            print("[재료 오류]", r["name"], e)
+    S["cand_hist"] = [h for h in S["cand_hist"] if h.get("date") != today]
+    S["cand_hist"] = [{"date": today, "code": r["code"], "name": r["name"], "price": r["price"], "ok": r["ok"],
+                       "cat": r.get("cat", "재료 불명")} for r in cands[:15] if r.get("price")] + S["cand_hist"]
+    S["cand_hist"] = S["cand_hist"][:600]
+    S["cat_stats"] = cat_stats(S["cand_hist"])
     S["history"] = [h for h in S["history"] if h.get("date") != today]
     S["date"] = today
     S["cands"] = cands[:12]
@@ -119,7 +182,8 @@ def lu_run(force=False):
         pick = {"date": today, "code": p["code"], "name": p["name"], "market": p["market"], "price": e,
                 "amt": p["amt"], "vr": p["vr"], "young": p["days"] < 250,
                 "stop": _tick_down(e * 0.95), "half": _tick_down(e * 1.15), "lu_next": _tick_down(e * 1.3),
-                "open_max": _tick_down(e * 1.10)}
+                "open_max": _tick_down(e * 1.10), "cat": p.get("cat"), "disc": p.get("disc", []),
+                "news": p.get("news", []), "themes": p.get("themes", [])}
         S["pick"] = pick
         S["history"].insert(0, dict(pick))
         S["history"] = S["history"][:60]
