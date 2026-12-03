@@ -2306,6 +2306,10 @@ def _run_mode(mode):
                 print("=== OK", u, len(t)); print(re.sub(r"\s+", " ", t[:900]))
             except Exception as e:
                 print("=== FAIL", u, e)
+    elif mode.startswith("px_"):
+        cs = get_candles(mode[3:], 5)
+        for x in cs[-3:]:
+            print("[PX]", x)
     elif mode == "lutoday":
         rows = []
         for mk in ("KOSPI", "KOSDAQ"):
