@@ -4,6 +4,7 @@
   python engine/research.py
 결과: docs/data/research.json
 """
+import json
 import os, sys, json, math, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
@@ -313,7 +314,7 @@ def limitup():
             r = c[i] / p - 1
             nxt_lu = c[i + 1] / c[i] - 1 >= 0.295
             total_days += 1
-            total_lu += nxt_lu
+            total_lu += int(nxt_lu)
             vr = v[i] / vma[i] if vma[i] and vma[i] > 0 else 0
             tags = []
             if r >= 0.295:
@@ -330,10 +331,38 @@ def limitup():
                     tags.append("장중 상한가 찍고 밀림")
             elif r >= 0.07 and vr >= 5 and c[i] > hi250[i]:
                 tags.append("+7%↑ + 거래량 5배 + 52주 신고가")
+            # ── 오늘 상한가가 아닌 종목 (확장 조건) ──
+            if r < 0.295:
+                at_hi = c[i] >= h[i] * 0.995
+                pr = c[i - 1] / c[i - 2] - 1 if c[i - 2] > 0 else 0
+                lo120 = min(l[i - 119:i + 1]); hi120 = max(h[i - 119:i + 1])
+                if 0.20 <= r < 0.295 and at_hi:
+                    tags.append("[비상한가] +20~29% 고가 마감")
+                if 0.10 <= r < 0.20 and at_hi and vr >= 3:
+                    tags.append("[비상한가] +10~20% 고가 마감 + 거래량 3배")
+                if 0.05 <= r < 0.15 and at_hi and vr >= 3 and c[i] > hi250[i]:
+                    tags.append("[비상한가] +5~15% 신고가 고가 마감 + 거래량 3배")
+                if 0.03 <= r < 0.10 and c[i] > hi250[i] and vr >= 3:
+                    tags.append("[비상한가] 52주 신고가 돌파 +3~10% + 거래량 3배")
+                if r >= 0.10 and vr >= 5 and hi120 > 0 and c[i] < hi120 * 0.6:
+                    tags.append("[비상한가] 바닥권(120일 고점 −40%↓) +10%↑ 거래량 5배")
+                if r >= 0.10 and vr >= 5 and c[i] < 3000:
+                    tags.append("[비상한가] 3천원 미만 저가주 +10%↑ 거래량 5배")
+                if pr >= 0.295 and -0.05 <= r <= 0.05:
+                    tags.append("[비상한가] 어제 상한가 → 오늘 ±5% 쉬어감")
+                if pr >= 0.295 and -0.15 <= r < -0.05:
+                    tags.append("[비상한가] 어제 상한가 → 오늘 −5~15% 눌림")
+                if pr >= 0.295 and r >= 0.05:
+                    tags.append("[비상한가] 어제 상한가 → 오늘 +5~29%")
+                if i >= 3 and all(c[k] > c[k - 1] * 1.03 for k in (i - 2, i - 1, i)) and vr >= 2:
+                    tags.append("[비상한가] 3일 연속 +3%↑ + 거래량 2배")
+                vma5 = v[i - 5:i].mean() if i >= 5 else 0
+                if r >= 0.08 and vma[i] and vma5 < vma[i] * 0.5 and vr >= 5:
+                    tags.append("[비상한가] 거래 말라 있다가 +8%↑ 거래량 폭발")
             for t in tags:
                 g = groups.setdefault(t, {"n": 0, "lu": 0, "gap": [], "cc": [], "best": []})
                 g["n"] += 1
-                g["lu"] += nxt_lu
+                g["lu"] += int(nxt_lu)
                 g["gap"].append(o[i + 1] / c[i] - 1)      # 다음날 시가 (오늘 종가에 샀을 때)
                 g["cc"].append(c[i + 1] / c[i] - 1)       # 다음날 종가
                 g["best"].append(h[i + 1] / c[i] - 1)
@@ -348,7 +377,8 @@ def limitup():
                "cc_p10": round(float(np.percentile(cc, 10)), 1), "cc_worst": round(float(cc.min()), 1)}
         out["groups"].append(row)
         print(f"[LU] {t:<26} n{row['n']:>6} 다음날상한가 {row['lu_rate']:>5}% | 종가매수→다음날종가 평균 {row['cc_avg']:>6}% 중앙 {row['cc_med']:>6}% 수익확률 {row['cc_win']:>5}% 하위10% {row['cc_p10']:>6}% 최악 {row['cc_worst']}% | 시가갭 {row['gap_avg']}%")
-    E.jsave(os.path.join(E.DOCS_DATA, "limitup.json"), out)
+    out["groups"].sort(key=lambda r: -r["lu_rate"])
+    E.jsave(os.path.join(E.DOCS_DATA, "limitup.json"), json.loads(json.dumps(out, default=float)))
 
 
 if __name__ == "__main__":
