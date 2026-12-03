@@ -114,6 +114,10 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 .goal{margin-top:10px}.goal .gb{height:8px;border-radius:4px;background:var(--card2);margin:10px 0 6px;overflow:hidden}.goal .gb i{display:block;height:100%;background:linear-gradient(90deg,#e08a1e,#f5d27a);border-radius:4px}
 .goal .gt{display:flex;justify-content:space-between;align-items:baseline}.goal .gt b{font-size:20px}.hr.skip{opacity:.45}
 .gt2 td,.gt2 th{text-align:left!important;vertical-align:top;font-size:12.5px;line-height:1.45}.gt2 td:first-child{color:var(--t3);white-space:nowrap}
+.rules{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:10px}.rules div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 10px;font-size:13px;line-height:1.5;color:var(--t1);font-weight:600}
+.rules b{display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--gold);color:#1a1a1a;font-size:11px;align-items:center;justify-content:center;margin-right:4px}
+.morebtn{width:100%;margin:18px 0 4px;background:none;border:1px dashed var(--line);color:var(--t2);border-radius:14px;padding:12px;font-size:13.5px}
+#more.off{display:none}
 .slotline{font-size:13px;color:var(--t3);padding:12px 0 14px}
 .h2l{font-size:13px;color:var(--t3);font-weight:400}
 </style></head>
@@ -126,20 +130,24 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
  <!-- 홈 -->
  <section class="page on" id="p-home">
   <div class="todo" id="todo"></div>
+  <div class="rules"><div><b>1</b>매수 알림<br>→ 사기</div><div><b>2</b>카카오에<br>손절 −5% 걸기</div><div><b>3</b>매도 알림<br>→ 팔기</div></div>
+  <h2>🔵 스윙 보유 <small id="slotinfo"></small></h2>
+  <div class="hl" id="pos"></div>
+  <h2 id="luh">⚡ 상한가 후보 <small onclick="openLU()" style="color:var(--gold)">규칙·성적</small></h2>
+  <div class="hl" id="lucard" onclick="openLU()"></div>
+  <button class="morebtn" id="morebtn" onclick="toggleMore()"></button>
+  <div id="more">
   <div class="money" id="money"></div>
   <div class="card goal" id="goalcard" onclick="openSet('u_goal')"></div>
   <div class="mkt" id="lights"></div>
   <div class="card" id="briefcard" style="display:none;margin-top:12px" onclick="openBrief()"></div>
-  <h2>🔵 스윙 보유 <small id="slotinfo"></small></h2>
-  <div class="hl" id="pos"></div>
-  <h2 id="luh">⚡ 내일 상한가 후보 <small onclick="openLU()" style="color:var(--gold)">규칙·성적</small></h2>
-  <div class="hl" id="lucard" onclick="openLU()"></div>
-  <div id="uscard" style="display:none"></div><div id="ush" style="display:none"></div>
   <h2 id="qholdh" style="display:none">장기 우량주 보유 <small>눌러서 수정</small></h2>
   <div class="hl" id="qhold" style="display:none"></div>
   <div class="card" id="corecard" style="display:none;margin-top:12px" onclick="goETF()"></div>
+  <div id="uscard" style="display:none"></div><div id="ush" style="display:none"></div>
   <h2>최근 알림</h2>
   <div class="hl" id="alerts"></div>
+  </div>
  </section>
 
  <!-- 추천 -->
@@ -266,6 +274,8 @@ async function load(manual){
 let LG=null,QQ=null,MY=null,BR=null,US=null,LU=null;
 function ruleTxt(s){if(!s)return '';const tr=s.trail,ts=s.tstop;return `손절 −${s.stop_pct}%`+(s.target_pct?` · 목표 +${s.target_pct}%`:'')+(tr?` · +${tr[0]}% 후 고점 −${tr[1]}% 추적`:'')+(ts?` · ${ts[0]}일 +${ts[1]}% 시간정리`:'')}
 const usd=v=>'$'+(+v).toLocaleString(undefined,{maximumFractionDigits:2});
+function toggleMore(){lsSet('more',!ls('more',false));drawMore()}
+function drawMore(){const on=ls('more',false);$('#more').className=on?'':'off';$('#morebtn').textContent=on?'접기 ▴':'시장·목표·장기·알림 더 보기 ▾'}
 function drawLU(){const el=$('#lucard'),hd=$('#luh'),u=U();if(!LU||!LU.date){el.style.display=hd.style.display='none';return}el.style.display=hd.style.display='';
  const P=LU.pick,st=LU.stats,today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,'');
  let h='';if(P){const q=u.lu?Math.floor(u.lu/P.price):0,isToday=P.date===today;
@@ -379,7 +389,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261203155540';
+const VERSION='20261203160052';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -431,7 +441,7 @@ function openRep(code,src){const d=repFor(code,src);if(!d)return;const isQ=!!d.s
  $('#rep').classList.add('on');$('#rep').scrollTop=0;history.pushState({rep:1},'')}
 function closeRep(){$('#rep').classList.remove('on')}
 window.addEventListener('popstate',()=>closeRep());
-function draw(){ if(ST)drawHome(),drawPicks(); drawLong(); drawQ(); drawQchg(); drawBanner(); drawBrief(); drawCore(); drawUS(); drawLU(); drawQHold(); if(ST)drawGoal()}
+function draw(){ if(ST)drawHome(),drawPicks(); drawLong(); drawQ(); drawQchg(); drawBanner(); drawBrief(); drawCore(); drawUS(); drawLU(); drawQHold(); if(ST)drawGoal(); drawMore()}
 function drawBanner(){let h='';if(ST){const now=new Date(Date.now()+9*3600e3),hm=now.getUTCHours()*100+now.getUTCMinutes(),wd=now.getUTCDay();
  if(ST.updated&&wd>=1&&wd<=5&&hm>=1010&&hm<=1540){const last=new Date(ST.updated.replace(' ','T')+':00+09:00');if(Date.now()-last>70*60e3)h+=`<div class="banner red">⚠️ 감시가 ${Math.round((Date.now()-last)/60e3)}분째 갱신되지 않았어요. 잠시 후 다시 확인하세요.</div>`}
  if(ST.paused)h+=`<div class="banner y">⏸ 연속 손절 브레이크 작동 중 — 며칠 새 매수를 쉽니다 (검증된 규칙).</div>`}$('#errbox').innerHTML=h}
@@ -548,7 +558,7 @@ function drawHome(){
  const T=todoList(),n=new Date(Date.now()+9*3600e3),wk='일월화수목금토'[n.getUTCDay()];
  $('#todo').innerHTML=`<div class="d"><span>${n.getUTCMonth()+1}월 ${n.getUTCDate()}일 ${wk}요일</span><span>오늘 할 일</span></div>`+
   (T.length?(()=>{const D=doneGet(),left=T.filter(t=>!D[t.v+t.t]&&!(t.code&&D['code:'+t.code])).length;return `<h1>${left?left+'가지만 하면 돼요':'오늘 할 일 끝! 👏'}</h1>`+T.map(t=>{if(t.code&&D['code:'+t.code])D[t.v+t.t]=true;return t}).map(t=>`<div class="act ${D[t.v+t.t]?'done':''}" onclick="${t.code&&!D[t.v+t.t]?`openHold('${t.code}')`:`doneTog('${(t.v+t.t).replace(/'/g,'')}')`}"><span class="vb ${t.c}">${t.v}</span><div class="tx">${t.t}<small>${t.s}</small></div><span class="ck">${D[t.v+t.t]?'✓':''}</span></div>`).join('')+`<div class="none" style="padding-top:8px;font-size:12px;opacity:.7">한 일은 눌러서 체크하세요</div>`})()
-   :`<h1>오늘은 할 일이 없어요</h1><div class="none">${(ST.market&&Object.values(ST.market).some(m=>m.light==='red'))?'시장이 하락 추세라 쉬어 갑니다. ':''}사거나 팔 때가 되면 알림으로 알려드려요.</div>`);
+   :`<h1>오늘은 할 일이 없어요</h1><div class="none">${(ST.market&&Object.values(ST.market).some(m=>m.light==='red'))?'시장이 하락 추세라 쉬어 갑니다. ':''}알림이 오면 그때 앱을 여세요.</div>`);
  const u=U(),km=krMoney(),um=usMoney(),lm=ltMoney();
  $('#money').innerHTML=`<div onclick="openSet('u_kr')"><span>🔵 스윙 ✎</span><b>${u.kr?man(km.value):'-'}</b><em>${u.kr?sg((km.value/u.kr-1)*100):'안 함'}</em></div>
   <div onclick="openSet('u_lu')"><span>⚡ 단타 ✎</span><b>${u.lu?man(u.lu):'-'}</b><em>${u.lu?(LU&&LU.stats?'평균 '+sg(LU.stats.avg_rule):'기록 대기'):'안 함'}</em></div>
