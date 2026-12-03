@@ -366,6 +366,34 @@ def trail_raise(p, high, s, key="entry"):
     return None
 
 
+def swing_ctx(code):
+    """매수 신호 시점의 참고 요소 (기록용 — 나중에 성적 비교): 업종 내 순위, 외국인·기관 5일, 최근 뉴스"""
+    ctx = {}
+    try:
+        j = json.loads(http_get(f"https://m.stock.naver.com/api/stock/{code}/integration"))
+        dt = j.get("dealTrendInfos") or []
+        ctx["frg5"] = sum(fnum(str(x.get("foreignerPureBuyQuant", "0")).replace("+", "")) or 0 for x in dt[:5])
+        ctx["org5"] = sum(fnum(str(x.get("organPureBuyQuant", "0")).replace("+", "")) or 0 for x in dt[:5])
+        peers = [p.get("itemCode") for p in (j.get("industryCompareInfo") or []) if p.get("itemCode")]
+        group = list(dict.fromkeys(peers + [code]))
+        caps = sorted([(CAP.get(c) or 0, c) for c in group], reverse=True)
+        if CAP.get(code):
+            ctx["ind_rank"] = [c for _, c in caps].index(code) + 1
+            ctx["ind_n"] = len(group)
+    except Exception as e:
+        print("[스윙 참고요소 오류]", code, e)
+    try:
+        lim = (now_kst() - timedelta(days=3)).strftime("%Y%m%d")
+        j = jget(f"https://m.stock.naver.com/api/news/stock/{code}?pageSize=8")
+        items = [it for grp in j for it in grp.get("items", [])[:1] if (it.get("datetime") or "")[:8] >= lim]
+        ctx["news3"] = len(items)
+        if items:
+            ctx["news_t"] = (items[0].get("titleFull") or items[0].get("title") or "")[:60]
+    except Exception:
+        pass
+    return ctx
+
+
 def tick(force_scan=False, preview=False):
     s = cfg()
     now = now_kst()
@@ -416,6 +444,8 @@ def tick(force_scan=False, preview=False):
                 continue
             i = len(ind.c) - 1
             price = ind.c[i]
+            if "ctx" not in p:
+                p["ctx"] = swing_ctx(p["code"])
             same_day = ind.d[i] == p["date"]
             lo = price if same_day else ind.l[i]
             hi = price if same_day else ind.h[i]
@@ -445,7 +475,7 @@ def tick(force_scan=False, preview=False):
                 pnl = (exit_p - p["entry"]) * p["qty"] - exit_p * p["qty"] * COST
                 ret = (exit_p / p["entry"] - 1 - COST) * 100
                 st["realized"] += round(pnl)
-                st["history"].insert(0, {**{k: p[k] for k in ("code", "name", "entry", "qty", "date")},
+                st["history"].insert(0, {**{k: p[k] for k in ("code", "name", "entry", "qty", "date")}, "ctx": p.get("ctx", {}),
                                          "exit": round(exit_p), "out": today, "reason": reason,
                                          "ret": round(ret, 2), "pnl": round(pnl)})
                 emoji = {"손절": "🔴", "익절": "🟢", "추적 익절": "🟢", "데드크로스": "🟠", "시간 정리": "⏱"}[reason]
@@ -518,7 +548,8 @@ def tick(force_scan=False, preview=False):
             pos = {"code": c["code"], "name": c["name"], "market": c["market"], "entry": c["price"],
                    "qty": qty, "date": today, "stop": round(c["price"] * (1 - s["stop_pct"] / 100)),
                    "target": round(c["price"] * (1 + (s["target_pct"] or (s.get("trail") or [20])[0]) / 100)), "price": c["price"],
-                   "pct": 0.0, "high": c["price"], "status": "신규 매수", "level": "new", "score": c["score"]}
+                   "pct": 0.0, "high": c["price"], "status": "신규 매수", "level": "new", "score": c["score"],
+                   "ctx": swing_ctx(c["code"])}
             st["positions"].append(pos)
             held.add(c["code"])
             free -= 1
