@@ -21,7 +21,7 @@
   10
  ],
  "us": {
-  "on": true,
-  "capital": 1000000
+  "on": false,
+  "capital": 0
  }
 }
