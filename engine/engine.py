@@ -2264,6 +2264,9 @@ def _run_mode(mode):
         quality_check()
     elif mode == "inbox":
         inbox_run()
+    elif mode == "lu":
+        import lu
+        lu.lu_run(force=True)
     elif mode == "us":
         import us
         us.us_run(force=True)
@@ -2278,6 +2281,11 @@ def _run_mode(mode):
             inbox_run()
         else:
             tick()
+            try:
+                import lu
+                lu.lu_run()       # 15:32 이후 1번: 익일 상한가 후보 / 다음날 15:05 정리 알림
+            except Exception as e:
+                print("[단타 오류]", e)
             if hm <= 1200:      # 아침 브리핑이 아직이면 (예약 지연 대비)
                 inbox_run()
     elif mode == "my":
