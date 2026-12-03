@@ -2306,6 +2306,33 @@ def _run_mode(mode):
                 print("=== OK", u, len(t)); print(re.sub(r"\s+", " ", t[:900]))
             except Exception as e:
                 print("=== FAIL", u, e)
+    elif mode == "lutoday":
+        rows = []
+        for mk in ("KOSPI", "KOSDAQ"):
+            for pg in (1, 2):
+                try:
+                    for x in jget(f"https://m.stock.naver.com/api/stocks/up/{mk}?page={pg}&pageSize=50")["stocks"]:
+                        if fnum(x["fluctuationsRatio"]) >= 29:
+                            rows.append((x["itemCode"], x["stockName"], mk, fnum(x["fluctuationsRatio"]), x.get("accumulatedTradingValueKrwHangeul")))
+                except Exception as e:
+                    print("[상한가 목록 오류]", e)
+        print("[LU] 오늘 상한가", len(rows))
+        for code, name, mk, chg, amt in rows:
+            try:
+                ind = Ind(get_candles(code, 260))
+                i = len(ind.c) - 1
+                hi52 = max(ind.h[-251:-1]) if len(ind.h) > 30 else 0
+                vr = ind.v[i] / (sum(ind.v[-21:-1]) / 20 or 1)
+                closed_at_limit = ind.c[i] >= ind.h[i] * 0.999
+                ex = excluded(name) if "excluded" in globals() else False
+                try:
+                    bad = bad_disc(get_disc(code), now_kst().strftime("%Y%m%d"), 90)
+                except Exception:
+                    bad = []
+                print(f"[LU] {name}({code},{mk}) {chg:+.1f}% 거래대금 {amt} 52주신고가 {'O' if ind.c[i] > hi52 else 'X'} "
+                      f"거래량 {vr:.1f}배 종가=고가 {'O' if closed_at_limit else 'X'} 악재공시 {bad[:1]} 제외종목 {ex}")
+            except Exception as e:
+                print("[LU 오류]", name, e)
     elif mode in ("brief", "brief_morning"):
         market_brief("morning" if mode == "brief_morning" else "close")
     elif mode == "ping":
