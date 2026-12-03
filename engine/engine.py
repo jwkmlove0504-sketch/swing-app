@@ -2037,6 +2037,54 @@ def inbox_run():
         push("📋 오늘 할 일", msg, 3, ["sunrise"])
 
 
+def pattern_watch():
+    """기록이 쌓인 요소 중 성적 차이가 뚜렷한 것을 찾아 알림 (같은 발견은 1번만). docs/data/patterns.json"""
+    path = os.path.join(DOCS_DATA, "patterns.json")
+    P = jload(path, {"sent": {}, "found": []})
+    st = jload(os.path.join(DOCS_DATA, "state.json"), {})
+    lu = jload(os.path.join(DOCS_DATA, "lu.json"), {})
+    groups = {}
+
+    def add(fac, k, r):
+        groups.setdefault(fac, {}).setdefault(k, []).append(r)
+    for h in st.get("history", []):
+        c, r = h.get("ctx") or {}, h.get("ret")
+        if r is None:
+            continue
+        if c.get("ind_rank"):
+            add("스윙 · 업종 대장주", "대장주(1~2위)" if c["ind_rank"] <= 2 else "대장주 아님", r)
+        if c.get("frg5") is not None:
+            add("스윙 · 외국인 5일", "외국인 순매수" if c["frg5"] > 0 else "외국인 순매도", r)
+        if c.get("org5") is not None:
+            add("스윙 · 기관 5일", "기관 순매수" if c["org5"] > 0 else "기관 순매도", r)
+        if c.get("news3") is not None:
+            add("스윙 · 최근 뉴스", "뉴스 있음" if c["news3"] else "뉴스 없음", r)
+    for h in lu.get("cand_hist", []):
+        if h.get("ret_close") is not None:
+            add("단타 · 재료", h.get("cat", "재료 불명"), h["ret_close"] - 0.3)
+    found = []
+    for fac, g in groups.items():
+        ks = [(k, v) for k, v in g.items() if len(v) >= 10]
+        if len(ks) < 2:
+            continue
+        ks.sort(key=lambda kv: -sum(kv[1]) / len(kv[1]))
+        (kb, vb), (kw, vw) = ks[0], ks[-1]
+        ab, aw = sum(vb) / len(vb), sum(vw) / len(vw)
+        wb, ww = sum(1 for x in vb if x > 0) / len(vb) * 100, sum(1 for x in vw if x > 0) / len(vw) * 100
+        if ab - aw >= 3 and wb - ww >= 10:
+            msg = f"{fac}: '{kb}' 평균 {ab:+.1f}%(승률 {wb:.0f}%, {len(vb)}회) vs '{kw}' 평균 {aw:+.1f}%(승률 {ww:.0f}%, {len(vw)}회)"
+            found.append(msg)
+            key = f"{fac}|{kb}|{len(vb) // 10}"
+            if key not in P["sent"]:
+                P["sent"][key] = now_kst().strftime("%Y-%m-%d")
+                push("🔎 패턴 후보 발견", msg + " → Claude에게 '패턴 검토해 줘'라고 말씀하세요", 4, ["mag"])
+    P["found"] = found
+    P["groups"] = {fac: {k: {"n": len(v), "avg": round(sum(v) / len(v), 2)} for k, v in g.items()} for fac, g in groups.items()}
+    P["updated"] = now_kst().strftime("%Y-%m-%d %H:%M")
+    jsave(path, P)
+    print("[패턴]", found or "아직 뚜렷한 차이 없음 (각 그룹 10회 이상 필요)")
+
+
 def weekly_report():
     now = now_kst()
     wk = (now - timedelta(days=7)).strftime("%Y%m%d")
@@ -2323,6 +2371,12 @@ def _run_mode(mode):
         my_run(full=True, hm=1100)
     elif mode == "weekly":
         weekly_report()
+        try:
+            pattern_watch()
+        except Exception as e:
+            print("[패턴 오류]", e)
+    elif mode == "patterns":
+        pattern_watch()
     elif mode == "diag6":
         urls = ["https://m.stock.naver.com/api/index/KOSPI/basic",
                 "https://m.stock.naver.com/api/index/KOSPI/integration",
