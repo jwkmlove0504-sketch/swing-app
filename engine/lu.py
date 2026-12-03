@@ -125,7 +125,7 @@ def lu_run(force=False):
         return
     # 1) 지난 후보 성적 채우기
     for h in S["history"][:5]:
-        if "next" not in h:
+        if "next" not in h and h.get("code") and h.get("date") != today:
             try:
                 _grade(h, E.get_candles(h["code"], 10))
             except Exception as e:
