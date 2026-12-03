@@ -2345,6 +2345,21 @@ def _run_mode(mode):
                 print("=== OK", u, len(t)); print(re.sub(r"\s+", " ", t[:900]))
             except Exception as e:
                 print("=== FAIL", u, e)
+    elif mode == "diag_data":
+        urls = ["https://m.stock.naver.com/api/stock/005930/trend?pageSize=60",
+                "https://m.stock.naver.com/api/stock/005930/trend?pageSize=200&bizdate=20220103",
+                "https://m.stock.naver.com/api/stocks/industry?page=1&pageSize=5",
+                "https://m.stock.naver.com/api/stocks/industry/278?page=1&pageSize=5",
+                "https://finance.naver.com/item/frgn.naver?code=005930&page=60",
+                "https://m.stock.naver.com/api/stock/005930/disclosure?pageSize=100&page=20",
+                "https://m.stock.naver.com/api/stock/005930/basic",
+                "https://api.stock.naver.com/chart/domestic/item/005930/day?startDateTime=202001010000&endDateTime=202001310000"]
+        for u in urls:
+            try:
+                t = http_get(u, enc="cp949" if "finance.naver.com" in u else "utf-8")
+                print("=== OK", u, len(t)); print(re.sub(r"\s+", " ", t[:700]))
+            except Exception as e:
+                print("=== FAIL", u, e)
     elif mode.startswith("ctx_"):
         get_universe(10)
         print("[CTX]", swing_ctx(mode[4:]))
