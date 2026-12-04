@@ -121,6 +121,27 @@ def lu_run(force=False):
         S["reminded"] = today
         E.push(f"⚡ 단타 정리: {last['name']}", "상한가가 아니면 15:20 전에 전량 매도하세요 (어제 상한가 후보)", 4, ["zap"])
         E.jsave(path, S)
+    # 다음날 장중: 어제 후보 현재가 갱신 + 손절·절반 익절 도달 알림 (샀다면)
+    if last and last.get("date") != today and 900 <= hm <= 1535:
+        try:
+            cs = E.get_candles(last["code"], 3)
+            x = cs[-1]
+            if x["d"] == today:
+                last["now"] = {"p": x["c"], "h": x["h"], "l": x["l"], "o": x["o"], "t": now.strftime("%H:%M")}
+                fl = last.setdefault("flags", {})
+                if x["l"] <= last["stop"] and not fl.get("stop"):
+                    fl["stop"] = 1
+                    E.push(f"🔴 단타 손절선: {last['name']}", f"{last['stop']:,}원(−5%) 도달 — 샀다면 카카오 자동 손절을 확인하세요", 5, ["warning"])
+                if x["h"] >= last["half"] and not fl.get("half"):
+                    fl["half"] = 1
+                    E.push(f"🟢 단타 +15%: {last['name']}", f"{last['half']:,}원 도달 — 샀다면 절반 팔고 나머지 손절을 산 가격으로 올리세요", 5, ["moneybag"])
+                if x["h"] >= last["lu_next"] * 0.999 and not fl.get("lu"):
+                    fl["lu"] = 1
+                    E.push(f"🔥 단타 상한가: {last['name']}", "상한가 도달 — 상한가로 마감하면 들고 갔다가 다음날 시초가에 정리", 4, ["fire"])
+                S["pick"] = last
+                E.jsave(path, S)
+        except Exception as e:
+            print("[단타 장중 오류]", e)
     if (hm < 1532 or S.get("date") == today) and not force:
         return
     # 1) 지난 후보 성적 채우기

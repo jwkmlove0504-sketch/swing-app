@@ -135,6 +135,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
   <div class="rules"><div><b>1</b>매수 알림<br>→ 사기</div><div><b>2</b>카카오에<br>손절 −5% 걸기</div><div><b>3</b>매도 알림<br>→ 팔기</div></div>
   <h2>🔵 스윙 보유 <small id="slotinfo"></small></h2>
   <div class="hl" id="pos"></div>
+  <div class="hl" id="luhold" style="display:none;margin-bottom:10px"></div>
   <h2 id="luh">⚡ 상한가 후보 <small onclick="openLU()" style="color:var(--gold)">규칙·성적</small></h2>
   <div class="hl" id="lucard" onclick="openLU()"></div>
   <button class="morebtn" id="morebtn" onclick="toggleMore()"></button>
@@ -305,12 +306,32 @@ function onboard(){if(ls('onb',false)||$('#sheet').classList.contains('on'))retu
 function obDone(){const n=id=>+(($('#'+id).value||'0').replace(/[^0-9.]/g,''))||0,u=U();u.kr=n('o_kr');u.lu=n('o_lu');lsSet('ucfg',u);lsSet('onb',true);closeSheet();draw()}
 function toggleMore(){lsSet('more',!ls('more',false));drawMore()}
 function drawMore(){const on=ls('more',false);$('#more').className=on?'':'off';$('#morebtn').textContent=on?'접기 ▴':'시장·목표·장기·알림 더 보기 ▾'}
+function luhold(){return ls('luhold',null)}
+function openLUHold(){const P=LU&&LU.pick,h=luhold()||{};const nm=h.name||(P&&P.name);if(!nm)return;const pr=h.price||(P&&P.price)||0,q=h.qty!=null?h.qty:Math.floor((U().lu||0)/(pr||1));
+ $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">⚡ ${nm} · 단타 보유</b><button class="back" onclick="closeSheet()">닫기</button></div>
+ <p class="mut" style="font-size:13px;margin:8px 0 0">실제로 산 가격과 수량을 넣으면 손절가·절반 익절가를 내 값으로 계산하고 홈에서 지켜봐요.</p>
+ <label class="fl">매수가 (원)</label><input class="fi" id="l_p" inputmode="numeric" value="${Math.round(pr)}">
+ <label class="fl">수량 (주)</label><input class="fi" id="l_q" inputmode="numeric" value="${q||''}">
+ <button class="bigbtn" onclick="saveLUHold()">샀어요 · 저장</button>${h.price?`<div class="ab"><button onclick="sellLU()">다 팔았어요 (기록 남기고 빼기)</button><button onclick="lsSet('luhold',null);closeSheet();draw()">잘못 넣었어요 (삭제)</button></div>`:''}`;$('#sheet').classList.add('on')}
+function saveLUHold(){const P=LU&&LU.pick,h=luhold()||{},pr=+$('#l_p').value.replace(/[^0-9.]/g,''),q=+$('#l_q').value.replace(/[^0-9.]/g,'');if(!pr||!q){alert('가격과 수량을 넣어 주세요');return}
+ const tk=v=>{const t=v<2000?1:v<5000?5:v<20000?10:v<50000?50:v<200000?100:v<500000?500:1000;return Math.floor(v/t)*t};
+ lsSet('luhold',{code:h.code||(P&&P.code),name:h.name||(P&&P.name),price:pr,qty:q,date:h.date||(P&&P.date),stop:tk(pr*0.95),half:tk(pr*1.15)});
+ const D=doneGet();D['단타'+(P&&P.name)+' (선택)']=true;lsSet('done-'+todayKey(),D);closeSheet();draw();toast2(`저장했어요 · 손절 ${num(tk(pr*0.95))}원 · 절반 익절 ${num(tk(pr*1.15))}원`)}
+function sellLU(){const h=luhold();if(!h)return;const v=prompt('판 가격(원)을 넣어 주세요 (여러 번 나눠 팔았으면 평균)',luNow(h)||h.price);if(v==null)return;const x=+String(v).replace(/[^0-9.]/g,'');if(!x)return;
+ const L=ls('lulog',[]);L.unshift({name:h.name,date:h.date,buy:h.price,sell:x,qty:h.qty,pnl:Math.round((x-h.price)*h.qty-x*h.qty*0.002)});lsSet('lulog',L.slice(0,100));lsSet('luhold',null);closeSheet();draw();toast2('기록했어요')}
+function luNow(h){const P=LU&&LU.pick;return P&&P.code===h.code&&P.now?P.now.p:null}
+function drawLUHold(){const h=luhold(),el=$('#luhold');if(!el)return;if(!h){el.style.display='none';return}el.style.display='';
+ const cur=luNow(h),pct=cur?(cur/h.price-1)*100:null,L=ls('lulog',[]),tot=L.reduce((a,x)=>a+x.pnl,0);
+ const st=cur==null?['','현재가 대기']:cur<=h.stop?['sell','손절선 도달']:cur>=h.half?['ok','+15% 도달 · 절반 팔기']:['','보유 중'];
+ el.innerHTML=`<div class="hr" onclick="openLUHold()"><div class="a"><span class="nm">⚡ ${h.name}<span class="tag ${st[0]}">${st[1]}</span><small>${h.qty}주</small></span><span style="text-align:right"><span class="pc">${pct==null?'-':sg(pct)}</span><div class="mut" style="font-size:12px">${cur?'지금 '+num(cur)+(LU.pick.now.t?' · '+LU.pick.now.t:''):'내일 장중에 갱신'}</div></span></div>
+ <div class="b"><span>손절 <b style="color:var(--dn)">${num(h.stop)}</b></span><span>매수 <b style="color:var(--t1)">${num(h.price)}</b> · ${man(h.price*h.qty)} 원</span><span>절반 <b style="color:var(--up)">${num(h.half)}</b></span></div>
+ <div class="mut" style="font-size:12px;margin-top:6px">다음 거래일 15:20 전 정리 (상한가 마감이면 그다음 날 시초가) · 누르면 수정·매도 기록${L.length?` · 지금까지 ${L.length}번 ${sw(tot)}`:''}</div></div>`}
 function drawLU(){const el=$('#lucard'),hd=$('#luh'),u=U();if(!LU||!LU.date){el.style.display=hd.style.display='none';return}el.style.display=hd.style.display='';
  const P=LU.pick,st=LU.stats,today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,'');
  let h='';if(P){const q=u.lu?Math.floor(u.lu/P.price):0,isToday=P.date===today;
   h=`<div class="hr"><div class="a"><span class="nm">${P.name}<small>${P.market==='KOSDAQ'?'코스닥':'코스피'} · 거래대금 ${num(P.amt)}억</small></span><span style="text-align:right"><span class="pc">${num(P.price)}</span><div class="mut" style="font-size:12px">${dd(P.date)} 상한가 종가</div></span></div>
   <div class="b"><span>손절 <b style="color:var(--dn)">${num(P.stop)}</b></span><span>절반 익절 <b style="color:var(--up)">${num(P.half)}</b></span><span>상한가 ${num(P.lu_next)}</span></div>
-  <div style="font-size:12.5px;margin-top:8px;line-height:1.6;color:var(--t2)">${isToday?`① 지금~16:00 <b style="color:var(--t1)">시간외 종가</b>로 사거나 ② 내일 시초가가 <b style="color:var(--t1)">${num(P.price)}~${num(P.open_max)}원</b>일 때만${q?` · <b style="color:var(--t1)">${q}주</b> (${man(q*P.price)} 원)`:' · ⚙에서 단타 금액을 넣으면 수량을 계산해요'}`:`오늘이 정리하는 날: 상한가가 아니면 <b style="color:var(--t1)">15:20 전 전량 매도</b>`}${P.young?'<br>상장 1년이 안 된 종목이라 52주 신고가가 "상장 후 최고가"예요':''}</div>${catHtml(P)}</div>`}
+  <div style="font-size:12.5px;margin-top:8px;line-height:1.6;color:var(--t2)">${isToday?`① 지금~16:00 <b style="color:var(--t1)">시간외 종가</b>로 사거나 ② 내일 시초가가 <b style="color:var(--t1)">${num(P.price)}~${num(P.open_max)}원</b>일 때만${q?` · <b style="color:var(--t1)">${q}주</b> (${man(q*P.price)} 원)`:' · ⚙에서 단타 금액을 넣으면 수량을 계산해요'}`:`오늘이 정리하는 날: 상한가가 아니면 <b style="color:var(--t1)">15:20 전 전량 매도</b>`}${P.young?'<br>상장 1년이 안 된 종목이라 52주 신고가가 "상장 후 최고가"예요':''}</div>${catHtml(P)}${!luhold()&&isToday?`<div class="ab" onclick="event.stopPropagation()"><button onclick="openLUHold()">📌 샀어요 (단타 보유 기록)</button></div>`:''}</div>`}
  else h=`<div class="slotline">${dd(LU.date)} — 조건에 맞는 상한가 종목이 없어요. 오늘은 쉬어요.</div>`;
  h+=`<div class="slotline" style="padding-top:${P?6:0}px">${st?`실제 성적 ${st.n}회: 다음날 상한가 ${st.limit}회 · 규칙대로 평균 ${sg(st.avg_rule)} · 이긴 날 ${st.win}회`:'과거 6년: 다음날 상한가 16% · 평균 +4.4% · 10번 중 1번은 −12% 이하'}</div>`;el.innerHTML=h}
 const CATC={'공시 재료':'ok','뉴스·테마':'warn','재료 불명':'sell'};
@@ -425,7 +446,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261203221839';
+const VERSION='20261204155033';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -477,7 +498,7 @@ function openRep(code,src){const d=repFor(code,src);if(!d)return;const isQ=!!d.s
  $('#rep').classList.add('on');$('#rep').scrollTop=0;history.pushState({rep:1},'')}
 function closeRep(){$('#rep').classList.remove('on')}
 window.addEventListener('popstate',()=>closeRep());
-function draw(){ if(ST)drawHome(),drawPicks(); drawLong(); drawQ(); drawQchg(); drawBanner(); drawBrief(); drawCore(); drawUS(); drawLU(); drawQHold(); if(ST)drawGoal(); drawTrack(); drawMore(); onboard()}
+function draw(){ if(ST)drawHome(),drawPicks(); drawLong(); drawQ(); drawQchg(); drawBanner(); drawBrief(); drawCore(); drawUS(); drawLU(); drawLUHold(); drawQHold(); if(ST)drawGoal(); drawTrack(); drawMore(); onboard()}
 function drawBanner(){let h='';if(ST){const now=new Date(Date.now()+9*3600e3),hm=now.getUTCHours()*100+now.getUTCMinutes(),wd=now.getUTCDay();
  if(ST.updated&&wd>=1&&wd<=5&&hm>=1010&&hm<=1540){const last=new Date(ST.updated.replace(' ','T')+':00+09:00');if(Date.now()-last>70*60e3)h+=`<div class="banner red">⚠️ 감시가 ${Math.round((Date.now()-last)/60e3)}분째 갱신되지 않았어요. 잠시 후 다시 확인하세요.</div>`}
  if(ST.paused)h+=`<div class="banner y">⏸ 연속 손절 브레이크 작동 중 — 며칠 새 매수를 쉽니다 (검증된 규칙).</div>`}$('#errbox').innerHTML=h}
@@ -582,7 +603,8 @@ function todoList(){const T=[],k=todayKey(),s=ST.settings||{};
   T.push({v:sell?'미국 팔기':'미국 주문',c:sell?'sell':'us',t:sell?a.m.replace(/^🔴 매도:\s*/,'').split(' → ')[0]:'오늘 밤 예약 주문',s:sell?'오늘 밤 매도 예약':a.m.replace(/^.*?—\s*/,'').replace(/ · 오늘 밤 예약 주문.*$/,'').replace(/ — 종목당.*$/,'').replace(/종목당 약 \d+만 원/,'')+` — 종목당 ${man(U().us/5)} 원`})});
  if(LU&&LU.pick&&U().lu){const P=LU.pick,td=new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,''),q=Math.floor(U().lu/P.price);
   if(P.date===td)T.push({v:'단타',c:'up',t:P.name+' (선택)',s:`16:00까지 시간외 종가 ${num(P.price)}원 × ${q}주 · 손절 ${num(P.stop)}원`});
-  else if((new Date(Date.now()+9*3600e3)).getUTCHours()*100+(new Date(Date.now()+9*3600e3)).getUTCMinutes()<1530)T.push({v:'단타 정리',c:'sell',t:P.name+' (샀다면)',s:`상한가가 아니면 15:20 전 전부 매도 · +15%(${num(P.half)}원)면 절반 먼저`})}
+  else if(!luhold()&&(new Date(Date.now()+9*3600e3)).getUTCHours()*100+(new Date(Date.now()+9*3600e3)).getUTCMinutes()<1530)T.push({v:'단타 정리',c:'sell',t:P.name+' (샀다면)',s:`상한가가 아니면 15:20 전 전부 매도 · +15%(${num(P.half)}원)면 절반 먼저`})}
+ {const h=luhold(),td=new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,'');if(h&&h.date!==td)T.push({v:'단타 정리',c:'sell',t:h.name+' '+h.qty+'주',s:`상한가가 아니면 15:20 전 전부 매도 · ${num(h.half)}원 넘으면 절반 먼저 · 판 뒤 눌러서 기록`,lu:1})}
  Object.keys(qhold()).forEach(c=>{const r=qStatus(c);if(r&&(r.lv==='sell'||r.lv==='take'))T.push({v:r.lv==='sell'?'팔기':'일부 팔기',c:'sell',t:r.d.name+' (장기)',s:r.S.filter(x=>x[0]===r.lv)[0][1]})});
  if(U().lt&&LG&&LG.plan&&LG.plan.length&&LG.account&&(LG.account.months||[]).slice(-1)[0]===new Date(Date.now()+9*3600e3).toISOString().slice(0,7).replace('-','')&&new Date(Date.now()+9*3600e3).getUTCDate()<=5)
   T.push({v:'적립',c:'up',t:'이번 달 ETF 적립',s:`${won(U().lt)} · 장기 탭에서 종목별 비율 확인`});
@@ -593,7 +615,7 @@ function drawHome(){
  $('#upd').innerHTML=`${ST.trading_day?'<span style="color:var(--green)">●</span> 장 운영일':'휴장'}<br>${ST.updated?ST.updated.slice(5):'-'} 기준`;
  const T=todoList(),n=new Date(Date.now()+9*3600e3),wk='일월화수목금토'[n.getUTCDay()];
  $('#todo').innerHTML=`<div class="d"><span>${n.getUTCMonth()+1}월 ${n.getUTCDate()}일 ${wk}요일</span><span>오늘 할 일</span></div>`+
-  (T.length?(()=>{const D=doneGet(),left=T.filter(t=>!D[t.v+t.t]&&!(t.code&&D['code:'+t.code])).length;return `<h1>${left?left+'가지만 하면 돼요':'오늘 할 일 끝! 👏'}</h1>`+T.map(t=>{if(t.code&&D['code:'+t.code])D[t.v+t.t]=true;return t}).map(t=>`<div class="act ${D[t.v+t.t]?'done':''}" onclick="${t.code&&!D[t.v+t.t]?`openHold('${t.code}')`:`doneTog('${(t.v+t.t).replace(/'/g,'')}')`}"><span class="vb ${t.c}">${t.v}</span><div class="tx">${t.t}<small>${t.s}</small></div><span class="ck">${D[t.v+t.t]?'✓':''}</span></div>`).join('')+`<div class="none" style="padding-top:8px;font-size:12px;opacity:.7">한 일은 눌러서 체크하세요</div>`})()
+  (T.length?(()=>{const D=doneGet(),left=T.filter(t=>!D[t.v+t.t]&&!(t.code&&D['code:'+t.code])).length;return `<h1>${left?left+'가지만 하면 돼요':'오늘 할 일 끝! 👏'}</h1>`+T.map(t=>{if(t.code&&D['code:'+t.code])D[t.v+t.t]=true;return t}).map(t=>`<div class="act ${D[t.v+t.t]?'done':''}" onclick="${t.lu?'openLUHold()':t.code&&!D[t.v+t.t]?`openHold('${t.code}')`:t.v==='단타'&&!luhold()?'openLUHold()':`doneTog('${(t.v+t.t).replace(/'/g,'')}')`}"><span class="vb ${t.c}">${t.v}</span><div class="tx">${t.t}<small>${t.s}</small></div><span class="ck">${D[t.v+t.t]?'✓':''}</span></div>`).join('')+`<div class="none" style="padding-top:8px;font-size:12px;opacity:.7">한 일은 눌러서 체크하세요</div>`})()
    :`<h1>오늘은 할 일이 없어요</h1><div class="none">${(ST.market&&Object.values(ST.market).some(m=>m.light==='red'))?'시장이 하락 추세라 쉬어 갑니다. ':''}알림이 오면 그때 앱을 여세요.</div>`);
  const u=U(),km=krMoney(),um=usMoney(),lm=ltMoney();
  $('#money').innerHTML=`<div onclick="openSet('u_kr')"><span>🔵 스윙 ✎</span><b>${u.kr?man(km.value):'-'}</b><em>${u.kr?sg((km.value/u.kr-1)*100):'안 함'}</em></div>
