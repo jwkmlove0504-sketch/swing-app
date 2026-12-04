@@ -4,7 +4,7 @@
  조건 (6년 연구에서 가장 나았던 조합): 오늘 상한가 마감 + 52주 신고가 + 최근 90일 악재 공시 없음
           + ETF·ETN·우선주·스팩 제외 + 거래대금 50억 이상 → 거래대금 1위
  과거 통계(1,480회, 오늘 종가 매수): 다음날 상한가 15.7% · 평균 +4.4% · 중간값 +1.4% · 하위10% −12% · 최악 −47%
- 규칙: 시간외 종가(15:40~16:00) 매수 또는 다음날 시초가 0~+10%일 때만 / 손절 −5% / +15% 절반 / 다음날 15:20 전 정리
+ 규칙: 시간외 종가(15:40~16:00) 매수 또는 다음날 시초가 0~+10%일 때만 / 손절 −5% / +15% 전량 매도 / 다음날 15:20 전 정리
  결과: docs/data/lu.json (실제 성적 누적)
 """
 import os
@@ -47,15 +47,14 @@ def _grade(prev, cs):
     prev["ret_open"] = round((n["o"] / e - 1) * 100, 1)
     prev["max"] = round((n["h"] / e - 1) * 100, 1)
     prev["limit"] = n["c"] >= e * 1.29
-    # 규칙대로 했을 때 (종가 매수 → 손절 −5% / +15% 절반 / 종가 정리) 대략 수익
+    # 규칙대로 했을 때 (종가 매수 → 손절 −5% / +15% 전량 / 종가 정리) 대략 수익
     lo, hi = n["l"] / e - 1, n["h"] / e - 1
     if n["o"] / e - 1 <= -0.05:
         r = n["o"] / e - 1
     elif lo <= -0.05 and hi < 0.15:
         r = -0.05
     elif hi >= 0.15:
-        rest = max(0.0, n["c"] / e - 1) if not (lo <= 0 and n["c"] < e) else 0.0
-        r = 0.5 * 0.15 + 0.5 * rest
+        r = max(n["o"] / e - 1, 0.15)
     else:
         r = n["c"] / e - 1
     prev["ret_rule"] = round(r * 100 - 0.3, 1)
@@ -134,10 +133,10 @@ def lu_run(force=False):
                     E.push(f"🔴 단타 손절선: {last['name']}", f"{last['stop']:,}원(−5%) 도달 — 샀다면 카카오 자동 손절을 확인하세요", 5, ["warning"])
                 if x["h"] >= last["half"] and not fl.get("half"):
                     fl["half"] = 1
-                    E.push(f"🟢 단타 +15%: {last['name']}", f"{last['half']:,}원 도달 — 샀다면 절반 팔고 나머지 손절을 산 가격으로 올리세요", 5, ["moneybag"])
+                    E.push(f"🟢 단타 +15%: {last['name']}", f"{last['half']:,}원 도달 — 샀다면 지금 전량 매도하세요 (규칙: +15% 전량)", 5, ["moneybag"])
                 if x["h"] >= last["lu_next"] * 0.999 and not fl.get("lu"):
                     fl["lu"] = 1
-                    E.push(f"🔥 단타 상한가: {last['name']}", "상한가 도달 — 상한가로 마감하면 들고 갔다가 다음날 시초가에 정리", 4, ["fire"])
+                    E.push(f"🔥 단타 상한가: {last['name']}", "상한가 도달 — 아직 안 팔았다면 지금 전량 매도하세요", 4, ["fire"])
                 S["pick"] = last
                 E.jsave(path, S)
         except Exception as e:
@@ -210,7 +209,7 @@ def lu_run(force=False):
         S["history"] = S["history"][:60]
         E.push(f"⚡ 내일 상한가 후보: {p['name']}",
                f"종가 {e:,.0f}원 · 지금~16:00 시간외 종가로 사거나, 내일 시초가가 {e:,.0f}~{pick['open_max']:,.0f}원일 때만 · "
-               f"손절 {pick['stop']:,}원 · +15% {pick['half']:,}원에서 절반 · 내일 15:20 전 정리 (확률 약 16%, 고위험)", 3, ["zap"])
+               f"손절 {pick['stop']:,}원 · +15% {pick['half']:,}원 알림 오면 전량 매도 · 내일 15:20 전 정리 (확률 약 16%, 고위험)", 3, ["zap"])
     else:
         S["pick"] = None
         S["history"].insert(0, {"date": today, "none": True})
