@@ -2410,6 +2410,9 @@ def _run_mode(mode):
         quality_check()
     elif mode == "inbox":
         inbox_run()
+    elif mode == "market":
+        import market
+        market.market_run(force=True)
     elif mode == "lu":
         import lu
         lu.lu_run(force=True)
@@ -2432,6 +2435,11 @@ def _run_mode(mode):
                 lu.lu_run()       # 15:32 이후 1번: 익일 상한가 후보 / 다음날 15:05 정리 알림
             except Exception as e:
                 print("[단타 오류]", e)
+            try:
+                import market
+                market.market_run()   # 15:35 이후 1번: 시장 분석
+            except Exception as e:
+                print("[시장 분석 오류]", e)
             if hm <= 1200:      # 아침 브리핑이 아직이면 (예약 지연 대비)
                 inbox_run()
     elif mode == "my":
