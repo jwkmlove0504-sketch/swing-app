@@ -510,6 +510,9 @@ def tick(force_scan=False, preview=False):
         except Exception as e:
             print("[리포트 오류]", e)
         lights = [market.get("kospi", {}).get("light"), market.get("kosdaq", {}).get("light")]
+        b60, bmin = SCAN_N.get("b60"), s.get("breadth60_min", 40)
+        st["breadth60"] = b60
+        weak = b60 is not None and b60 < bmin
         held = {p["code"] for p in st["positions"]}
         sold_today = {h["code"] for h in st["history"] if h["out"] == today}
         free = s["slots"] - len(st["positions"])
@@ -536,7 +539,10 @@ def tick(force_scan=False, preview=False):
             else:
                 st["flags"].pop("pause_until", None)
         st["paused"] = paused
-        for c in ([] if (preview or paused) else picks):
+        if weak and picks and not preview and not paused:
+            alert("info", f"⏸ 시장 폭 약함: 60일선 위 종목 {b60:.0f}% (기준 {bmin}%) — 오늘 매수 신호 {len(picks)}개는 쉬어 갑니다")
+            push("⏸ 오늘은 매수 쉬기", f"60일선 위 종목이 {b60:.0f}%뿐이라(기준 {bmin}%) 대부분 종목이 약한 장이에요. 매수 신호 {len(picks)}개는 건너뜁니다.", 3, ["pause_button"])
+        for c in ([] if (preview or paused or weak) else picks):
             if free <= 0:
                 break
             mkt_light = market.get(c["market"].lower(), {}).get("light", "yellow")
@@ -626,13 +632,22 @@ def scan(s):
             return None
         if len(ind.c) < 130:
             return None
-        g, d = signal(ind, len(ind.c) - 1, s)
-        return (g, {"code": code, "name": name, "market": mkt, **d}) if g else None
+        i = len(ind.c) - 1
+        above = ind.c[i] > ind.ma60[i]
+        g, d = signal(ind, i, s)
+        return (g, {"code": code, "name": name, "market": mkt, **d}, above) if g else (None, None, above)
 
+    a60 = n60 = 0
     with ThreadPoolExecutor(max_workers=8) as ex:
         for r in ex.map(work, uni):
-            if r:
+            if not r:
+                continue
+            n60 += 1
+            a60 += 1 if r[2] else 0
+            if r[0]:
                 (picks if r[0] == "strong" else watch).append(r[1])
+    SCAN_N["b60"] = round(a60 / n60 * 100, 1) if n60 else None
+    print(f"[시장 폭] 60일선 위 종목 {SCAN_N['b60']}%")
     picks.sort(key=lambda x: -x["score"])
     watch.sort(key=lambda x: -x["score"])
     picks, watch = picks[:30], watch[:20]

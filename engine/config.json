@@ -23,5 +23,6 @@
  "us": {
   "on": false,
   "capital": 0
- }
+ },
+ "breadth60_min": 40
 }

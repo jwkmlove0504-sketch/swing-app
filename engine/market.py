@@ -102,7 +102,8 @@ def market_run(force=False):
     lights = [v["light"] for v in idx.values()]
     reasons = []
     shock = any((v.get("chg") or 0) <= -3 for v in idx.values())
-    if "red" in lights or last["b60"] < 30:
+    bmin = E.cfg().get("breadth60_min", 40)
+    if "red" in lights or last["b60"] < bmin:
         level, label = "defend", "방어 — 새로 사지 않고 쉬어 가는 날"
     elif not shock and all(l == "green" for l in lights) and last["b20"] >= 50 and last["b60"] >= 50 and (last.get("adr") or 0) >= 100:
         level, label = "attack", "공격 — 매수 신호가 오면 적극적으로"
@@ -114,8 +115,8 @@ def market_run(force=False):
     LT = {"green": "상승 추세", "yellow": "방향 불분명", "red": "하락 추세"}
     for k, v in idx.items():
         reasons.append(f"{nm[k]} {LT[v['light']]} (오늘 {v['chg']:+.1f}%, 1년 고점 대비 {v['dd']:.0f}%)")
-    reasons.append(f"20일선 위 종목 {last['b20']:.0f}% · 60일선 위 {last['b60']:.0f}% "
-                   + ("(대부분 종목이 약함)" if last["b60"] < 30 else "(고르게 강함)" if last["b20"] >= 60 else "(반반)"))
+    reasons.append(f"60일선 위 종목 {last['b60']:.0f}% " + (f"— {bmin}% 미만이라 매수 쉼 (대부분 종목이 약함)" if last["b60"] < bmin else f"— {bmin}% 이상이라 매수 가능")
+                   + f" · 20일선 위 {last['b20']:.0f}%")
     if last.get("adr"):
         a = last["adr"]
         reasons.append(f"ADR(20일 오른 종목÷내린 종목) {a:.0f}% " +

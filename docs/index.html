@@ -225,7 +225,8 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
    <p class="mut" style="font-size:12.5px">과거 6년: 다음날 상한가 16% · 평균 +4.4% · 10번 중 1번은 −12% 이하. 물타기(떨어질 때 더 사기) 절대 금지.</p></div>
 
   <div class="card"><b>🚦 쉬는 날을 알려주는 장치</b>
-   <ul><li><b>시장 신호등</b>: 🟢 매수 가능 · 🟡 신중 · 🔴 쉬기. 빨강이면 새로 사지 않아요. </li>
+   <ul><li><b>시장 신호등</b>: 🟢 매수 가능 · 🟡 신중 · 🔴 쉬기. 빨강이면 새로 사지 않아요.</li>
+   <li><b>시장 폭 (2026-12 추가)</b>: 60일선 위에 있는 종목이 <b>40% 미만</b>이면 지수가 좋아 보여도 매수를 쉬어요. 대형주 몇 개만 오르고 대부분 종목은 약한 장을 걸러 줍니다. 과거 6년 검증: 수익 +3% → +53%, 최대 낙폭 −28% → −18%.</li>
    <li><b>연속 손절 브레이크</b>: 3번 연속 손절하면 2주 동안 쉬어요. 시장이 안 맞을 때 손실을 막아 줍니다.</li>
    <li><b>나쁜 회사 거르기</b>: 적자 회사, 빚이 많은 회사(부채비율 200% 초과), 최근 악재 공시(유상증자·횡령 등)가 있는 회사는 추천하지 않아요.</li></ul></div>
 
@@ -319,17 +320,17 @@ function spark(vals,color,h=34,ref){const v=vals.filter(x=>x!=null);if(v.length<
 function drawMK(){const el=$('#mkcard');if(!el)return;if(!MK||!MK.level){el.style.display='none';return}el.style.display='';const L=MKL[MK.level],b=MK.breadth||{},top=(MK.sectors_20d||[]).slice(0,2).map(x=>x.name).join(', ');
  el.innerHTML=`<div class="mk1"><span class="mkdot" style="background:${L[0]}"></span><b>오늘 시장: ${L[2]}</b><span class="mut" style="margin-left:auto;font-size:12px">${dd(MK.date)} 마감 · 자세히 ›</span></div>
  <div class="mk2">${MK.label.split(' — ')[1]||''}</div>
- <div class="mk3"><span>오른 종목(20일선 위) <b>${Math.round(b.b20||0)}%</b></span><span>ADR <b>${b.adr?Math.round(b.adr)+'%':'-'}</b></span>${top?`<span>강한 업종 <b>${top}</b></span>`:''}</div>`}
+ <div class="mk3"><span>60일선 위 종목 <b style="color:${(b.b60||0)<40?'var(--red)':'var(--t1)'}">${Math.round(b.b60||0)}%</b> <span style="font-size:11px">(40% 미만 쉼)</span></span><span>ADR <b>${b.adr?Math.round(b.adr)+'%':'-'}</b></span>${top?`<span>강한 업종 <b>${top}</b></span>`:''}</div>`}
 function openMK(){if(!MK)return;const H=MK.hist||[],L=MKL[MK.level],T=(MK.sectors_today||[]),S=(MK.sectors_20d||[]),TH=MK.themes||[];
  const row=(nm,v,unit='%')=>`<div class="li"><span>${nm}</span><span class="${v>=0?'up':'dn'}">${sg(v,1)}</span></div>`;
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">📊 오늘의 시장 분석</b><button class="back" onclick="closeSheet()">닫기</button></div>
  <div style="max-height:72vh;overflow:auto">
  <div class="card" style="margin-top:10px;border-color:${L[0]}"><b style="font-size:16px">${L[1]} ${MK.label}</b><ul style="margin:8px 0 0;padding-left:18px;color:var(--t2);font-size:13px;line-height:1.7">${(MK.reasons||[]).map(r=>`<li>${r}</li>`).join('')}</ul></div>
- <h2>시장 폭 <small>20일선 위 종목 비율 · 최근 40일</small></h2><div class="card">${spark(H.map(x=>x.b20),'var(--gold)',44,50)}<div class="mut" style="font-size:12px;margin-top:6px">점선 50%. 위에 있으면 많은 종목이 오르는 중, 아래면 대부분 약한 장이에요.</div></div>
+ <h2>시장 폭 <small>60일선 위 종목 비율 · 최근 40일</small></h2><div class="card">${spark(H.map(x=>x.b60),'var(--gold)',44,40)}<div class="mut" style="font-size:12px;margin-top:6px">점선 40%. 이 선 아래면 대부분 종목이 약한 장이라 스윙 매수를 쉬어요 (과거 6년 검증으로 정한 기준).</div></div>
  <h2>ADR <small>20일 오른 종목 ÷ 내린 종목</small></h2><div class="card">${spark(H.map(x=>x.adr),'var(--dn)',44,100)}<div class="mut" style="font-size:12px;margin-top:6px">점선 100%. 75% 아래는 과매도(바닥 근처일 수 있음), 120% 위는 과열(추격 조심).</div></div>
  <h2>최근 20일 강한 업종</h2><div class="card">${S.slice(0,6).map(x=>row(x.name,x.r)).join('')}<div class="mut" style="font-size:12px;margin-top:6px">약한 업종: ${S.slice(-3).map(x=>x.name+' '+sg(x.r,0)).join(' · ')}</div></div>
  <h2>오늘 많이 오른 업종 · 테마</h2><div class="card">${T.slice(0,4).map(x=>row(x.name,x.chg)).join('')}${TH.slice(0,4).map(x=>row('테마 · '+x.name,x.chg)).join('')}</div>
- <p class="note">시장 판단은 지수 추세, 시장 폭, ADR을 합쳐서 정해요. 🔴 방어일 때는 스윙 매수 신호를 내지 않아요(신호등 빨강). 업종·테마는 참고용이에요 — 과거 검증에서 강한 업종 종목이 꾸준히 더 좋지는 않았어요.</p></div>`;$('#sheet').classList.add('on')}
+ <p class="note">시장 판단은 지수 추세, 시장 폭, ADR을 합쳐서 정해요. 🔴 방어(신호등 빨강 또는 60일선 위 종목 40% 미만)일 때는 스윙 매수 신호를 내지 않아요. 업종·테마는 참고용이에요 — 과거 검증에서 강한 업종 종목이 꾸준히 더 좋지는 않았어요.</p></div>`;$('#sheet').classList.add('on')}
 function toggleMore(){lsSet('more',!ls('more',false));drawMore()}
 function drawMore(){const on=ls('more',false);$('#more').className=on?'':'off';$('#morebtn').textContent=on?'접기 ▴':'시장·목표·장기·알림 더 보기 ▾'}
 function luhold(){return ls('luhold',null)}
@@ -494,7 +495,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261205172115';
+const VERSION='20261205172745';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
