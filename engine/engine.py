@@ -773,6 +773,65 @@ def backtest():
             lab = "브레이크 없음" if not br else f"{br[0]}연속 손절 → {br[1]}거래일 쉬기"
             print(f"[BRAKE] {lab:<22} 전체 {a['total']:>6}% 앞 {h1['total']:>6}% 뒤 {h2['total']:>6}% 낙폭 {a['mdd']:>6}% 거래 {a['n']}")
         return
+    if MODE == "sysgrid":
+        sg = filtered(s.get("filters", [])) if not os.environ.get("BT_NOFILTER") else sig_by_day
+        # 시장 폭: 그날 유니버스 중 20일선·60일선 위 종목 비율
+        br20, br60 = {}, {}
+        for code, (u, ind) in data.items():
+            for k in range(60, len(ind.c)):
+                d = ind.d[k]
+                br20.setdefault(d, [0, 0]); br60.setdefault(d, [0, 0])
+                br20[d][0] += ind.c[k] > ind.ma20[k]; br20[d][1] += 1
+                br60[d][0] += ind.c[k] > ind.ma60[k]; br60[d][1] += 1
+        B20 = {d: a / b for d, (a, b) in br20.items() if b}
+        B60 = {d: a / b for d, (a, b) in br60.items() if b}
+        try:
+            import factors
+            INDS = factors.industries()
+        except Exception as e:
+            print("[업종 실패]", e)
+            INDS = {}
+
+        def atrp(code, i):
+            ind_ = data[code][1]
+            return sum(max(ind_.h[k], ind_.c[k - 1]) - min(ind_.l[k], ind_.c[k - 1]) for k in range(i - 19, i + 1)) / 20 / ind_.c[i]
+        scores = {(d, c): sc for d, lst in sg.items() for sc, c, _ in lst}
+
+        def mk(*fs):
+            return lambda day, code, i, pos: all(f(day, code, i, pos) for f in fs)
+        F = {
+            "폭20≥40%": lambda d, c, i, p: B20.get(d, 1) >= 0.4,
+            "폭20≥50%": lambda d, c, i, p: B20.get(d, 1) >= 0.5,
+            "폭60≥40%": lambda d, c, i, p: B60.get(d, 1) >= 0.4,
+            "폭60≥50%": lambda d, c, i, p: B60.get(d, 1) >= 0.5,
+            "폭20 개선(5일 전보다↑)": lambda d, c, i, p: True,
+            "업종당 1종목": lambda d, c, i, p: c not in INDS or all(INDS.get(x, (None,))[0] != INDS[c][0] for x in p),
+            "변동성 ≤5%": lambda d, c, i, p: atrp(c, i) <= 0.05,
+            "변동성 ≤4%": lambda d, c, i, p: atrp(c, i) <= 0.04,
+            "점수 ≥80": lambda d, c, i, p: scores.get((d, c), 0) >= 80,
+            "거래량 1.5배↑": lambda d, c, i, p: data[c][1].v[i] >= 1.5 * (data[c][1].vma20[i] or 1e18),
+            "120일선 위": lambda d, c, i, p: i >= 120 and data[c][1].c[i] > sum(data[c][1].c[i - 119:i + 1]) / 120,
+        }
+        dl = sorted(B20)
+        prevb = {dl[k]: B20[dl[k - 5]] for k in range(5, len(dl))}
+        F["폭20 개선(5일 전보다↑)"] = lambda d, c, i, p: B20.get(d, 0) > prevb.get(d, 1)
+        V = [("현재 규칙", {})] + [(k, {"ok": f}) for k, f in F.items()] + [("변동성 맞춤 비중", {"vol_size": True})]
+        V += [("폭60≥40% + 업종당 1종목", {"ok": mk(F["폭60≥40%"], F["업종당 1종목"])}),
+              ("폭20≥40% + 변동성 ≤5%", {"ok": mk(F["폭20≥40%"], F["변동성 ≤5%"])}),
+              ("업종당 1종목 + 변동성 ≤5%", {"ok": mk(F["업종당 1종목"], F["변동성 ≤5%"])}),
+              ("폭60≥40% + 업종당 1 + 변동성 ≤5%", {"ok": mk(F["폭60≥40%"], F["업종당 1종목"], F["변동성 ≤5%"])})]
+        rows = []
+        for lab, kw in V:
+            a = run_portfolio(data, sg, days, s, s["stop_pct"], s["target_pct"], **kw)
+            h1 = run_portfolio(data, sg, days[:half], s, s["stop_pct"], s["target_pct"], **kw)
+            h2 = run_portfolio(data, sg, days[half:], s, s["stop_pct"], s["target_pct"], **kw)
+            rows.append({"label": lab, "total": a["total"], "h1": h1["total"], "h2": h2["total"], "mdd": a["mdd"], "n": a["n"],
+                         "win": a["win"], "avg": a["avg"], "yearly": a["yearly"]})
+        print(f"[SYS] 기간 {days[0]}~{days[-1]}, 반 {days[half]} {'(차트만)' if os.environ.get('BT_NOFILTER') else '(재무·공시 필터)'}")
+        for r in rows:
+            print(f"[SYS] {r['label']:<30} 전체 {r['total']:>6}% 앞 {r['h1']:>6}% 뒤 {r['h2']:>6}% 낙폭 {r['mdd']:>6}% 거래 {r['n']:>3} 승률 {r['win']:>5}% 평균 {r['avg']:>5}% {r['yearly']}")
+        jsave(os.path.join(DOCS_DATA, "sysgrid" + ("_6y" if os.environ.get("BT_NOFILTER") else "") + ".json"), rows)
+        return
     if MODE == "exitgrid":
         sg = filtered(s.get("filters", [])) if not os.environ.get("BT_NOFILTER") else sig_by_day
         V = [("이전: 손절−5 / 목표+20 / 데드크로스", dict(stop=5, target=20))]
@@ -834,7 +893,8 @@ def backtest():
         print(r["label"], r["total"], r["mdd"], r["n"], r["win"])
 
 
-def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cfg", tstop="cfg", trail="cfg", dead=True):
+def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cfg", tstop="cfg", trail="cfg", dead=True,
+                  ok=None, vol_size=False):
     """tstop=(거래일, 최소수익%): 그 기간 안에 최소수익을 못 넘으면 종가 매도
        trail=(발동%, 고점대비하락%): 발동 수익 이후 최고가 대비 하락하면 매도. target=None이면 목표 없음"""
     if brake == "cfg":
@@ -909,8 +969,15 @@ def run_portfolio(data, sig_by_day, days, s, stop, target, be_at=None, brake="cf
                     break
                 if code in pos:
                     continue
+                if ok and not ok(day, code, i, pos):
+                    continue
                 price = data[code][1].c[i]
-                q = int(min(cash, eq / slots) // price)
+                budget = eq / slots
+                if vol_size:
+                    ind_ = data[code][1]
+                    atr = sum(max(ind_.h[k], ind_.c[k - 1]) - min(ind_.l[k], ind_.c[k - 1]) for k in range(i - 19, i + 1)) / 20 / price
+                    budget *= max(0.5, min(1.5, 0.035 / max(atr, 0.005)))
+                q = int(min(cash, budget) // price)
                 if q < 1:
                     continue
                 cash -= price * q
@@ -2247,7 +2314,7 @@ MODE = sys.argv[1] if len(sys.argv) > 1 else "tick"
 def _run_mode(mode):
     if False:
         pass
-    elif mode in ("backtest", "stopgrid", "maxgrid", "brakegrid", "longrun", "exitgrid"):
+    elif mode in ("backtest", "stopgrid", "maxgrid", "brakegrid", "longrun", "exitgrid", "sysgrid"):
         backtest()
     elif mode == "diag":
         for u in ["https://finance.naver.com/sise/sise_market_sum.nhn?sosok=0&page=1",
