@@ -124,6 +124,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 .mkc{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px 14px;cursor:pointer}
 .mk1{display:flex;align-items:center;gap:8px;font-size:15px}.mkdot{width:11px;height:11px;border-radius:50%;flex:none}
 .mk2{font-size:13px;color:var(--t2);margin:4px 0 8px 19px}.mk3{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--t3);margin-left:19px}.mk3 b{color:var(--t1);font-weight:600}
+.linkb{background:none;border:none;color:var(--t3);font-size:12.5px;text-decoration:underline}
 .slotline{font-size:13px;color:var(--t3);padding:12px 0 14px}
 .h2l{font-size:13px;color:var(--t3);font-weight:400}
 </style></head>
@@ -164,6 +165,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 
  <!-- 추천 -->
  <section class="page" id="p-pick">
+  <div id="mine_pick"></div>
   <div class="seg"><button class="on" data-s="picks">매수 신호</button><button data-s="watch">관심</button><button data-s="rejected">걸러진 종목</button></div>
   <div id="picks"></div>
   <p class="note" id="scaninfo"></p>
@@ -173,6 +175,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
  <section class="page" id="p-long">
   <div class="seg" id="lseg"><button class="on" data-l="kr">🏢 국내 우량주 TOP10</button><button data-l="etf">🌱 코어 ETF 3종 적립</button></div>
   <div id="lg-kr">
+   <div id="mine_long"></div>
    <div class="hero"><div class="k">국내 장기 우량주 TOP 10</div><div class="v" style="font-size:22px" id="qhead">불러오는 중…</div><div class="s" id="qsub"></div></div>
    <div class="card" id="qcheck" style="display:none"></div>
    <div id="qlist"></div>
@@ -334,12 +337,12 @@ function openMK(){if(!MK)return;const H=MK.hist||[],L=MKL[MK.level],T=(MK.sector
 function toggleMore(){lsSet('more',!ls('more',false));drawMore()}
 function drawMore(){const on=ls('more',false);$('#more').className=on?'':'off';$('#morebtn').textContent=on?'접기 ▴':'시장·목표·장기·알림 더 보기 ▾'}
 function luhold(){return ls('luhold',null)}
-function openLUHold(){const P=LU&&LU.pick,h=luhold()||{};const nm=h.name||(P&&P.name);if(!nm)return;const pr=h.price||(P&&P.price)||0,q=h.qty!=null?h.qty:Math.floor((U().lu||0)/(pr||1));
+function openLUHoldEdit(){const P=LU&&LU.pick,h=luhold()||{};const nm=h.name||(P&&P.name);if(!nm)return;const pr=h.price||(P&&P.price)||0,q=h.qty!=null?h.qty:Math.floor((U().lu||0)/(pr||1));
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">⚡ ${nm} · 단타 보유</b><button class="back" onclick="closeSheet()">닫기</button></div>
  <p class="mut" style="font-size:13px;margin:8px 0 0">실제로 산 가격과 수량을 넣으면 손절가·+15% 익절가를 내 값으로 계산하고 홈에서 지켜봐요.</p>
  <label class="fl">매수가 (원)</label><input class="fi" id="l_p" inputmode="numeric" value="${Math.round(pr)}">
  <label class="fl">수량 (주)</label><input class="fi" id="l_q" inputmode="numeric" value="${q||''}">
- <button class="bigbtn" onclick="saveLUHold()">구매 저장</button>${h.price?`<div class="ab"><button onclick="sellLU()">판매 (판 가격 기록)</button><button onclick="lsSet('luhold',null);closeSheet();draw()">잘못 넣었어요 (삭제)</button></div>`:''}`;$('#sheet').classList.add('on')}
+ <button class="bigbtn" onclick="saveLUHold()">${h.price?'수정 저장':'구매 저장'}</button>`;$('#sheet').classList.add('on')}
 function saveLUHold(){const P=LU&&LU.pick,h=luhold()||{},pr=+$('#l_p').value.replace(/[^0-9.]/g,''),q=+$('#l_q').value.replace(/[^0-9.]/g,'');if(!pr||!q){alert('가격과 수량을 넣어 주세요');return}
  const tk=v=>{const t=v<2000?1:v<5000?5:v<20000?10:v<50000?50:v<200000?100:v<500000?500:1000;return Math.floor(v/t)*t};
  lsSet('luhold',{code:h.code||(P&&P.code),name:h.name||(P&&P.name),price:pr,qty:q,date:h.date||(P&&P.date),stop:tk(pr*0.95),half:tk(pr*1.15)});
@@ -347,6 +350,36 @@ function saveLUHold(){const P=LU&&LU.pick,h=luhold()||{},pr=+$('#l_p').value.rep
 function sellLU(){const h=luhold();if(!h)return;const v=prompt('판매가(원)를 넣어 주세요 (나눠 팔았으면 평균)',luNow(h)||h.price);if(v==null)return;const x=+String(v).replace(/[^0-9.]/g,'');if(!x)return;
  const L=ls('lulog',[]);L.unshift({name:h.name,date:h.date,buy:h.price,sell:x,qty:h.qty,pnl:Math.round((x-h.price)*h.qty-x*h.qty*0.002)});lsSet('lulog',L.slice(0,100));
  logTrade({kind:'lu',name:h.name,buy:h.price,sell:x,qty:h.qty,out:new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,'')});lsSet('luhold',null);closeSheet();draw();toast2('기록했어요')}
+// ── 내 보유 (스윙·단타·장기) 공통 ──
+function myHoldings(){const out=[],st=ST&&ST.settings||{};
+ Object.entries(hold()).forEach(([code,h])=>{if(!h.price||h.sold||h.skip)return;const p=(ST.positions||[]).find(x=>x.code===code);
+  const cur=p?(p.price||p.entry):null,nm=h.name||(p&&p.name)||code;
+  out.push({kind:'swing',code,name:nm,price:h.price,qty:h.qty,cur,date:h.date||(p&&p.date),stop:Math.round(h.price*(1-(st.stop_pct||5)/100)),tgt:Math.round(h.price*(1+(st.target_pct||20)/100)),status:p?p.status:'앱 추천 종료 — 직접 관리',ctx:p&&p.ctx})});
+ const l=luhold();if(l)out.push({kind:'lu',code:l.code,name:l.name,price:l.price,qty:l.qty,cur:luNow(l),date:l.date,stop:l.stop,tgt:l.half,status:'다음 거래일 정리'});
+ Object.entries(qhold()).forEach(([code,h])=>{const d=qFind(code),r=qStatus(code);out.push({kind:'long',code,name:d?d.name:code,price:h.price,qty:h.qty,cur:d&&d.price,date:h.date,status:r?r.S.map(x=>x[1]).join(' · ')||'보유 유지':'',lv:r&&r.lv})});
+ return out}
+const KNM={swing:'🔵 스윙',lu:'⚡ 단타',long:'🏢 장기'};
+function holdRow(h){const pct=h.cur?(h.cur/h.price-1)*100:null;
+ return `<div class="hr" onclick="openMine('${h.kind}','${h.code}')"><div class="a"><span class="nm">${h.name}<span class="tag" style="background:var(--card2);color:var(--t2)">${KNM[h.kind]}</span><small>${h.qty||'-'}주</small></span>
+ <span style="text-align:right"><span class="pc">${pct==null?'-':sg(pct)}</span><div class="mut" style="font-size:12px">${h.cur?'지금 '+num(h.cur):'현재가 대기'}</div></span></div>
+ <div class="b"><span>매수 <b style="color:var(--t1)">${num(h.price)}</b> · ${h.qty?man(h.price*h.qty)+' 원':''}</span>${h.stop?`<span>손절 <b style="color:var(--dn)">${num(h.stop)}</b></span>`:''}${h.tgt?`<span>${h.kind==='lu'?'익절':'목표'} <b style="color:var(--up)">${num(h.tgt)}</b></span>`:''}</div></div>`}
+function openMine(kind,code){const h=myHoldings().find(x=>x.kind===kind&&(x.code===code||kind==='lu'));if(!h){kind==='swing'?openHoldEdit(code):kind==='long'?openQHoldEdit(code):openLUHoldEdit();return}
+ const pct=h.cur?(h.cur/h.price-1)*100:null,pnl=h.cur&&h.qty?(h.cur-h.price)*h.qty:null,rep=repFor(code,kind==='long'?'quality':'swing');
+ $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">${h.name} <span class="mut" style="font-size:13px;font-weight:400">${KNM[kind]} 보유 중</span></b><button class="back" onclick="closeSheet()">닫기</button></div>
+ <div class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="mut">평가 손익</span><b style="font-size:22px" class="${(pnl||0)>=0?'up':'dn'}">${pnl==null?'-':sw(Math.round(pnl))}</b></div>
+ <div class="kv"><div><span>매수가</span><b>${num(h.price)}원</b></div><div><span>수량</span><b>${h.qty||'-'}주</b></div><div><span>투자금</span><b>${h.qty?won(h.price*h.qty):'-'}</b></div><div><span>지금 · 수익률</span><b>${h.cur?num(h.cur)+' · '+sg(pct):'-'}</b></div>
+ ${h.stop?`<div><span>손절가 (카카오 자동)</span><b class="dn">${num(h.stop)}원</b></div>`:''}${h.tgt?`<div><span>${kind==='lu'?'+15% 익절가 (알림)':'+20% 목표가 (알림)'}</span><b class="up">${num(h.tgt)}원</b></div>`:''}</div>
+ ${h.status?`<div class="mut" style="font-size:12.5px;margin-top:10px">${h.date?dd(h.date)+' 매수 · ':''}${h.status}</div>`:''}</div>
+ <div class="ab" style="margin-top:4px"><button onclick="${kind==='swing'?`openHoldEdit('${code}')`:kind==='long'?`openQHoldEdit('${code}')`:'openLUHoldEdit()'}">수정</button><button class="sellb" onclick="${kind==='lu'?'sellLU()':`openSell('${kind}','${code}')`}">판매</button>${rep?`<button onclick="closeSheet();openRep('${code}','${kind==='long'?'quality':'swing'}')">리포트</button>`:''}</div>
+ <div style="text-align:center;margin-top:14px"><button class="linkb" onclick="if(confirm('이 보유 기록을 지울까요? (판매 기록은 남지 않아요)')){delMine('${kind}','${code}')}">잘못 넣었어요 · 기록 삭제</button></div>`;$('#sheet').classList.add('on')}
+function delMine(kind,code){if(kind==='swing')setHold(code,null);else if(kind==='lu')lsSet('luhold',null);else{const Q=qhold();delete Q[code];lsSet('qhold',Q)}closeSheet();draw()}
+function openHold(code){const h=hold()[code];if(h&&h.price&&!h.sold&&!h.skip)openMine('swing',code);else openHoldEdit(code)}
+function openQHold(code){qhold()[code]?openMine('long',code):openQHoldEdit(code)}
+function openLUHold(){luhold()?openMine('lu',''):openLUHoldEdit()}
+function drawMine(){const H=myHoldings();const sw_=H.filter(h=>h.kind!=='long'),lg=H.filter(h=>h.kind==='long');
+ const a=$('#mine_pick'),b=$('#mine_long');
+ if(a)a.innerHTML=sw_.length?`<h2 style="margin-top:4px">📌 내 보유 <small>누르면 정보·수정·판매</small></h2><div class="hl">${sw_.map(holdRow).join('')}</div>`:'';
+ if(b)b.innerHTML=lg.length?`<h2 style="margin-top:4px">📌 내 장기 보유 <small>누르면 정보·수정·판매</small></h2><div class="hl">${lg.map(holdRow).join('')}</div>`:''}
 function openSell(kind,code){let nm,buy,qty,now;
  if(kind==='swing'){const p=(ST.positions||[]).find(x=>x.code===code);if(!p)return;const m=myPos(p);nm=p.name;buy=m.myEntry;qty=m.myQty;now=m.cur}
  else if(kind==='long'){const h=qhold()[code],d=qFind(code);if(!h)return;nm=d?d.name:code;buy=h.price;qty=h.qty||0;now=d&&d.price}
@@ -495,7 +528,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261205173058';
+const VERSION='20261205174034';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -508,7 +541,7 @@ function drawQ(){if(!QQ){$('#qhead').textContent='첫 분석은 평일 10:30 이
  const C=QQ.check;if(C&&C.top&&C.top.length){$('#qcheck').style.display='';$('#qcheck').innerHTML=`<b>검증: 1년 전(${dd(C.asof)}) 같은 방식으로 골랐다면?</b><div class="kv"><div><span>추천 10종목 평균</span><b>${sg(C.top_avg)}</b></div><div><span>코스피</span><b>${sg(C.kospi)}</b></div>
  <div><span>추천 10종목 중앙값</span><b>${sg(median(C.top.map(t=>t.ret).filter(v=>v!=null)))}</b></div><div><span>오른 종목 / 내린 종목</span><b>${C.top.filter(t=>t.ret>0).length} / ${C.top.filter(t=>t.ret<=0).length}</b></div></div>
  <div class="pt" style="font-size:12.5px">${C.top.map(t=>`${t.name} ${sg(t.ret,0)}`).join(' · ')}</div><div class="note" style="margin:8px 0 0">분석 대상 전체 평균 ${sg(C.all_avg)} · 당시엔 애널리스트·수급 정보 없이 실적·가격만으로 계산. 1번의 검증이라 참고용입니다.</div>`}
- $('#qlist').innerHTML=P.map(d=>`<div class="card" onclick="openRep('${d.code}')"><div class="qc"><div class="rank">${d.rank}</div><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:16px">${d.name}</div>
+ $('#qlist').innerHTML=P.map(d=>`<div class="card" onclick="openRep('${d.code}')"><div class="qc"><div class="rank">${d.rank}</div><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:16px">${d.name}${qhold()[d.code]?` <span class="tag ok">📌 보유 · ${sg((d.price/qhold()[d.code].price-1)*100,0)}</span>`:''}</div>
   <div class="mut" style="font-size:12px;margin-top:2px">${d.market} · 시총 ${capTxt(d.cap)} · ${d.upside!=null?'목표가까지 '+(d.upside>0?'+':'')+d.upside+'%':''}${d.since?' · '+dd(d.since)+' 편입':''}</div></div>
   <div style="text-align:right"><div class="score" style="width:auto;height:auto;padding:6px 10px;font-size:18px">${d.total}</div></div></div>
   <div class="mini">${FAC.map(([k])=>`<i title="${k}"><b style="width:${d.scores[k]}%"></b></i>`).join('')}</div>
@@ -522,10 +555,11 @@ function finTable(d){const Y=d.years.map(k=>k.slice(0,4)),E=d.est_key?d.est_key.
  return `<table class="tbl"><tr><th>억원</th>${Y.map(y=>`<th>${y}</th>`).join('')}${E?`<th>${E}</th>`:''}</tr>${row('매출',d.sales,d.sales_e)}${row('영업이익',d.op,d.op_e)}${row('순이익',d.ni,d.ni_e)}</table>`}
 function openRep(code,src){const d=repFor(code,src);if(!d)return;const isQ=!!d.scores,SW=d.swing;
  const R=d.research||[],DL=d.deals||[],PE=d.peers||[],DS=d.disc||[];
- $('#repin').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><button class="back" onclick="closeRep()">← 목록으로</button>${isQ||qFind(d.code)?`<button class="btn-ic" onclick="openQHold('${d.code}')">${qhold()[d.code]?'📌 보유 중 · 수정/판매':'📌 구매 기록'}</button>`:''}</div>
+ $('#repin').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><button class="back" onclick="closeRep()">← 목록으로</button>${isQ||qFind(d.code)?`<button class="btn-ic" onclick="openQHold('${d.code}')">${qhold()[d.code]?'📌 보유 중':'📌 구매 기록'}</button>`:''}</div>
  <div class="hero" style="margin-top:8px"><div class="k">${d.market||''} ${d.code} · 시총 ${capTxt(d.cap)} · ${isQ?'우량주 추천 '+d.rank+'위':SW?'스윙 '+(SW.grade||''):'보유 종목'}</div><div class="v">${d.name}</div>
  <div class="s">${num(d.price)}원 · 1년 ${sg(d.r12)} · 고점 대비 ${sg(d.dd)}</div><div class="row"><div>${isQ?'종합 점수':SW?'스윙 점수':'1년 수익'}<b style="font-size:22px;color:var(--gold)">${isQ?d.total:SW?SW.score:sg(d.r12)}</b></div><div>목표주가<b>${d.target?num(d.target)+'원':'-'}</b></div><div>투자의견<b>${opTxt(d.opinion)}</b></div></div></div>
- ${isQ||!SW?'':`<button class="bigbtn" style="margin-top:10px" onclick="closeRep();openHold('${d.code}')">구매 기록</button>`}
+ ${(()=>{const mh=myHoldings().find(x=>x.code===d.code);if(mh)return `<div class="card" style="margin-top:10px;border-color:rgba(46,204,143,.45)" onclick="closeRep();openMine('${mh.kind}','${d.code}')"><b>📌 보유 중 · ${KNM[mh.kind]}</b><div class="mut" style="font-size:13px;margin-top:4px">매수 ${num(mh.price)}원 × ${mh.qty||'-'}주${mh.cur?' · 지금 '+sg((mh.cur/mh.price-1)*100):''} · 누르면 수정·판매</div></div>`;
+ return isQ||!SW?'':`<button class="bigbtn" style="margin-top:10px" onclick="closeRep();openHold('${d.code}')">구매 기록</button>`})()}
  ${SW?`<h2>📈 스윙 매매 계획</h2><div class="card"><div class="kv" style="margin-top:0"><div><span>매수가</span><b>${num(SW.entry)}원</b></div><div><span>손절가 (−${SW.stop_pct}%)</span><b class="dn">${num(SW.stop)}원</b></div><div><span>${ST&&ST.settings&&!ST.settings.target_pct?'추적 시작 (+'+SW.target_pct+'%)':'목표가 (+'+SW.target_pct+'%)'}</span><b class="up">${num(SW.target)}원</b></div><div><span>골든크로스</span><b>${SW.gc==0?'오늘':SW.gc+'일 전'}</b></div><div><span>120일 고점 대비</span><b>${sg(SW.drop)}</b></div><div><span>저점 대비 반등</span><b>${sg(SW.rebound)}</b></div><div><span>거래량 (20일 평균 대비)</span><b>${SW.vr}배</b></div><div><span>이동평균 5/20/60</span><b style="font-size:12.5px">${num(SW.ma5)}/${num(SW.ma20)}/${num(SW.ma60)}</b></div></div></div>`:''}
  ${isQ?`<h2>점수 구성 <small>분석 대상 중 상대 순위(100=최고)</small></h2><div class="card">${FAC.map(([k,n])=>`<div class="fac"><span>${n}</span><div class="b"><i style="width:${d.scores[k]}%"></i></div><b>${d.scores[k]}</b></div>`).join('')}</div>`:''}
  <h2>주가 1년</h2><div class="card">${chartSvg(d)}</div>
@@ -547,7 +581,7 @@ function openRep(code,src){const d=repFor(code,src);if(!d)return;const isQ=!!d.s
  $('#rep').classList.add('on');$('#rep').scrollTop=0;history.pushState({rep:1},'')}
 function closeRep(){$('#rep').classList.remove('on')}
 window.addEventListener('popstate',()=>closeRep());
-function draw(){ if(ST)drawHome(),drawPicks(); drawLong(); drawQ(); drawQchg(); drawBanner(); drawBrief(); drawCore(); drawUS(); drawLU(); drawLUHold(); drawMK(); drawQHold(); if(ST)drawGoal(); drawTrack(); drawMyTrades(); drawMore(); onboard()}
+function draw(){ if(ST)drawHome(),drawPicks(); drawLong(); drawQ(); drawQchg(); drawBanner(); drawBrief(); drawCore(); drawUS(); drawLU(); drawLUHold(); drawMK(); drawMine(); drawQHold(); if(ST)drawGoal(); drawTrack(); drawMyTrades(); drawMore(); onboard()}
 function drawBanner(){let h='';if(ST){const now=new Date(Date.now()+9*3600e3),hm=now.getUTCHours()*100+now.getUTCMinutes(),wd=now.getUTCDay();
  if(ST.updated&&wd>=1&&wd<=5&&hm>=1010&&hm<=1540){const last=new Date(ST.updated.replace(' ','T')+':00+09:00');if(Date.now()-last>70*60e3)h+=`<div class="banner red">⚠️ 감시가 ${Math.round((Date.now()-last)/60e3)}분째 갱신되지 않았어요. 잠시 후 다시 확인하세요.</div>`}
  if(ST.paused)h+=`<div class="banner y">⏸ 연속 손절 브레이크 작동 중 — 며칠 새 매수를 쉽니다 (검증된 규칙).</div>`}$('#errbox').innerHTML=h}
@@ -609,15 +643,15 @@ async function shareApp(){const t=`📈 딱알림 — 알림 올 때만 하면 �
  try{await navigator.clipboard.writeText(t);alert('추천 문구를 복사했어요. 카톡에 붙여 넣으세요.')}catch(e){prompt('아래 문구를 복사하세요',t)}}
 function saveSet(){const n=id=>+(($('#'+id).value||'0').replace(/[^0-9.]/g,''))||0;const u=U();
  Object.assign(u,{kr:n('u_kr'),us:0,lt:n('u_lt'),lu:n('u_lu'),goal:n('u_goal')||2000000,add:n('u_add'),rate:n('u_rate')||10});lsSet('ucfg',u);closeSheet();draw()}
-function openHold(code){const p=(ST.positions||[]).find(x=>x.code===code),c=p||(ST.picks||[]).find(x=>x.code===code);if(!c)return;const m=p?myPos(p):{myEntry:c.price,myQty:Math.floor(U().kr/5/c.price)},h=hold()[code]||{};
+function openHoldEdit(code){const p=(ST.positions||[]).find(x=>x.code===code),c=p||(ST.picks||[]).find(x=>x.code===code);if(!c)return;const m=p?myPos(p):{myEntry:c.price,myQty:Math.floor(U().kr/5/c.price)},h=hold()[code]||{};
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">${c.name} · 실제로 산 값</b><button class="back" onclick="closeSheet()">닫기</button></div>
  <p class="mut" style="font-size:13px;margin:8px 0 0">카카오에서 실제 체결된 가격과 수량을 넣으면 손절가·목표가·수익률이 내 값으로 바뀌어요.</p>
  <label class="fl">매수가 (원)</label><input class="fi" id="h_p" inputmode="numeric" value="${Math.round(h.price||m.myEntry)}">
  <label class="fl">수량 (주)</label><input class="fi" id="h_q" inputmode="numeric" value="${h.qty!=null?h.qty:m.myQty}">
- <button class="bigbtn" onclick="saveHold('${code}')">구매 저장</button>
+ <button class="bigbtn" onclick="saveHold('${code}')">${h.price?'수정 저장':'구매 저장'}</button>
  <div class="ab"><button onclick="setHold('${code}',{skip:true});doneMark('${code}');closeSheet();draw()">구매 안 함</button><button onclick="setHold('${code}',null);closeSheet();draw()">앱 기준으로 되돌리기</button></div>`;$('#sheet').classList.add('on')}
 function saveHold(code){const pr=+$('#h_p').value.replace(/[^0-9.]/g,''),q=+$('#h_q').value.replace(/[^0-9.]/g,'');if(!pr||!q){alert('가격과 수량을 넣어 주세요');return}
- setHold(code,{price:pr,qty:q});doneMark(code);closeSheet();draw();const st=ST.settings||{};
+ {const p=[...(ST.positions||[]),...(ST.picks||[])].find(x=>x.code===code),o=hold()[code]||{};setHold(code,{...o,price:pr,qty:q,name:(p&&p.name)||o.name,date:o.date||(p&&p.date)})}doneMark(code);closeSheet();draw();const st=ST.settings||{};
  toast2(`저장했어요 · 손절 ${num(pr*(1-(st.stop_pct||5)/100))}원 · 목표 ${num(pr*(1+(st.target_pct||20)/100))}원`)}
 function doneMark(code){const D=doneGet();D['code:'+code]=true;lsSet('done-'+todayKey(),D)}
 function qhold(){return ls('qhold',{})}
@@ -628,12 +662,12 @@ function qStatus(code){const h=qhold()[code],d=qFind(code);if(!h||!d||!d.price)r
  if(g<=-25&&d.above200===false)S.push(['sell',`매수가 대비 ${g.toFixed(0)}% + 200일선 아래 → 매도`]);
  const dropped=(QQ.dropped||[]).find(x=>x.code===code);if(dropped&&!S.length)S.push(['warn',`TOP10에서 빠짐 (${dropped.why}) — 매도 신호 아님, 새로 사지는 않기`]);
  const lv=S.some(x=>x[0]==='sell')?'sell':S.some(x=>x[0]==='take')?'take':S.some(x=>x[0]==='warn')?'warn':'ok';return {d,h,g,S,lv}}
-function openQHold(code){const d=qFind(code);if(!d)return;const h=qhold()[code]||{};
+function openQHoldEdit(code){const d=qFind(code);if(!d)return;const h=qhold()[code]||{};
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">${d.name} · 장기 보유</b><button class="back" onclick="closeSheet()">닫기</button></div>
  <p class="mut" style="font-size:13px;margin:8px 0 0">산 가격과 수량을 넣으면 홈 화면에서 매도 원칙에 따라 점검해 드려요. (이 폰에만 저장)</p>
  <label class="fl">매수가 (원)</label><input class="fi" id="q_p" inputmode="numeric" value="${Math.round(h.price||d.price)}">
  <label class="fl">수량 (주)</label><input class="fi" id="q_q" inputmode="numeric" value="${h.qty||''}">
- <button class="bigbtn" onclick="saveQHold('${code}')">구매 저장</button>${h.price?`<div class="ab"><button onclick="openSell('long','${code}')">판매 (판 가격 기록)</button></div>`:''}`;$('#sheet').classList.add('on')}
+ <button class="bigbtn" onclick="saveQHold('${code}')">${h.price?'수정 저장':'구매 저장'}</button>`;$('#sheet').classList.add('on')}
 function saveQHold(code){const pr=+$('#q_p').value.replace(/[^0-9.]/g,''),q=+$('#q_q').value.replace(/[^0-9.]/g,'')||0;if(!pr){alert('매수가를 넣어 주세요');return}
  const Q=qhold();Q[code]={price:pr,qty:q};lsSet('qhold',Q);closeSheet();draw();toast2('장기 보유로 저장했어요')}
 function drawQHold(){const Q=Object.keys(qhold()),el=$('#qhold'),hd=$('#qholdh');if(!Q.length||!QQ){el.style.display='none';hd.style.display='none';return}el.style.display='';hd.style.display='';
@@ -695,7 +729,7 @@ function drawHome(){
   <div class="b"><span>손절 <b style="color:var(--dn)">${num(lo)}</b></span><span>매수 <b style="color:var(--t1)">${num(p.myEntry)}</b> · ${man(p.myEntry*p.myQty)} 원</span><span>목표 <b style="color:var(--up)">${num(hi)}</b></span></div>
   ${ctxTags(p.ctx).length?`<div class="ctx">${ctxTags(p.ctx).map(t=>`<span class="tag ${t[0]}" style="margin-left:0">${t[1]}</span>`).join('')}</div>`:''}
   <div class="kk">${p.ctx&&p.ctx.news_t?'📰 '+p.ctx.news_t+'<br>':''}내 매수가 ${num(p.myEntry)}원 × ${p.myQty}주 · ${dd(p.date)}${p.mine?'':' (앱 기준 값)'}<br>${p.status&&p.status!=='보유 유지'?p.status+'<br>':''}카카오 자동 설정: <b>손절 ${num(lo)}원</b> · 목표 ${num(hi)}원은 앱이 알려드려요<br>평가 손익 ${sw((cur-p.myEntry)*p.myQty)}
-  <div class="ab"><button onclick="event.stopPropagation();openHold('${p.code}')">구매가 수정</button><button class="sellb" onclick="event.stopPropagation();openSell('swing','${p.code}')">판매</button></div></div></div>`}).join('');
+  <div class="ab"><button onclick="event.stopPropagation();openHoldEdit('${p.code}')">구매가 수정</button><button class="sellb" onclick="event.stopPropagation();openSell('swing','${p.code}')">판매</button></div></div></div>`}).join('');
  const free=s.slots-P.length;
  if(free>0)html+=`<div class="slotline">${P.length?'':'보유 종목 없음 · '}빈 자리 ${free}개 · 평일 14:20 이후 조건 맞는 종목이 나오면 알려드려요</div>`;
  $('#pos').innerHTML=html;
@@ -704,7 +738,7 @@ function drawHome(){
 function toggleK(el){const k=el.closest('.card').querySelector('.kv');k.style.display=k.style.display==='none'?'grid':'none'}
 function drawPicks(){if(!ST)return;const L=ST[seg]||[];
  if(seg==='rejected'){$('#picks').innerHTML=L.length?`<p class="note" style="margin-top:0">차트 신호는 났지만 실적·부채·공시·PER/PBR 기준에서 탈락한 종목입니다.</p>`+L.map(c=>`<div class="card pick"><div class="score" style="background:rgba(255,90,95,.12);color:var(--red)">✕</div><div class="i"><div class="nm">${c.name} <span class="mut" style="font-size:12px;font-weight:400">${c.kind}</span></div><div class="sub">${c.why.join(' · ')}</div></div><div class="p">${num(c.price)}</div></div>`).join(''):'<div class="card empty">걸러진 종목이 없습니다.</div>';return}
- $('#picks').innerHTML=L.length?L.map(c=>`<div class="card pick" onclick="${repFor(c.code,'swing')?`openRep('${c.code}','swing')`:''}"><div class="score">${c.score}</div><div class="i"><div class="nm">${c.name}</div>
+ $('#picks').innerHTML=L.length?L.map(c=>`<div class="card pick" onclick="${repFor(c.code,'swing')?`openRep('${c.code}','swing')`:''}"><div class="score">${c.score}</div><div class="i"><div class="nm">${c.name}${(hold()[c.code]||{}).price&&!(hold()[c.code]||{}).sold?' <span class="tag ok">📌 보유 중</span>':''}</div>
  <div class="sub">${c.market} · 고점까지 +${c.upside}% · 거래량 ${c.vr}배 · ${c.gc==0?'오늘':c.gc+'일 전'} 골든크로스</div>
  ${c.per!=null||c.debt!=null?`<div class="chips" style="margin-top:6px"><span class="chip ok">흑자</span>${c.per!=null?`<span class="chip">PER ${c.per}</span>`:''}${c.pbr!=null?`<span class="chip">PBR ${c.pbr}</span>`:''}${c.debt!=null?`<span class="chip">부채 ${c.debt}%</span>`:''}<span class="chip ok">악재공시 없음</span></div>`:''}</div>
  <div class="p">${num(c.price)}<small>${repFor(c.code)?'리포트 ›':c.amount+'억/일'}</small></div></div>`).join(''):`<div class="card empty">${seg==='picks'?'오늘은 매수 신호가 없습니다. 쉬는 것도 전략이에요.':'관심 종목이 없습니다.'}</div>`;
