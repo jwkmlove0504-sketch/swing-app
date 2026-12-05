@@ -12,7 +12,10 @@
 """
 import json, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
-import numpy as np
+try:
+    import numpy as np
+except ImportError:      # 장중 작업(시장 분석)은 업종 목록만 필요
+    np = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine as E

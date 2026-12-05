@@ -101,12 +101,15 @@ def market_run(force=False):
     # 판단
     lights = [v["light"] for v in idx.values()]
     reasons = []
+    shock = any((v.get("chg") or 0) <= -3 for v in idx.values())
     if "red" in lights or last["b60"] < 30:
         level, label = "defend", "방어 — 새로 사지 않고 쉬어 가는 날"
-    elif all(l == "green" for l in lights) and last["b20"] >= 50 and (last.get("adr") or 0) >= 100:
+    elif not shock and all(l == "green" for l in lights) and last["b20"] >= 50 and last["b60"] >= 50 and (last.get("adr") or 0) >= 100:
         level, label = "attack", "공격 — 매수 신호가 오면 적극적으로"
     else:
         level, label = "normal", "보통 — 신호가 와도 신중하게"
+    if shock:
+        reasons.append("오늘 지수가 3% 넘게 급락 — 하루 이틀은 추격 매수보다 지켜보기")
     nm = {"KOSPI": "코스피", "KOSDAQ": "코스닥"}
     LT = {"green": "상승 추세", "yellow": "방향 불분명", "red": "하락 추세"}
     for k, v in idx.items():
