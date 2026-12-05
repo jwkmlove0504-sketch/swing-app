@@ -2302,7 +2302,10 @@ def market_brief(kind="close"):
                  " / 약한 업종: " + ", ".join(f"{x['name']}({pct_s(x['chg'])})" for x in B.get("ind_dn", [])[:3]) + ".")
     lights = {k: v.get("light") for k, v in (st.get("market") or {}).items()}
     act = []
-    if "red" in lights.values():
+    b60 = st.get("breadth60")
+    if b60 is not None and b60 < cfg().get("breadth60_min", 40):
+        act.append(f"시장 폭 약함(60일선 위 종목 {b60:.0f}%) → 스윙 신규 매수는 쉬고, 보유 종목 손절 규칙만 지키기")
+    elif "red" in lights.values():
         act.append("시장 신호등 빨강 → 스윙 신규 매수는 쉬고, 보유 종목 손절 규칙만 지키기")
     elif "green" in lights.values():
         act.append("시장 신호등 초록 → 14:20 이후 매수 신호 확인")

@@ -125,6 +125,10 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 .mk1{display:flex;align-items:center;gap:8px;font-size:15px}.mkdot{width:11px;height:11px;border-radius:50%;flex:none}
 .mk2{font-size:13px;color:var(--t2);margin:4px 0 8px 19px}.mk3{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--t3);margin-left:19px}.mk3 b{color:var(--t1);font-weight:600}
 .linkb{background:none;border:none;color:var(--t3);font-size:12.5px;text-decoration:underline}
+.mkline{display:flex;align-items:center;gap:6px;margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px;font-size:13.5px;cursor:pointer}.mkline .mut{font-size:12.5px}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.sum>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px}.sum span{display:block;font-size:12px;color:var(--t3)}.sum b{display:block;font-size:17px;margin:2px 0}.sum em{font-style:normal;font-size:11.5px;color:var(--t3)}
+.tb{display:flex;gap:6px;margin-top:8px}.tb button{flex:1;border-radius:10px;padding:8px 0;font-size:13.5px;font-weight:700;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff}
+.tb .buyb,.ab .buyb{background:var(--gold);color:#1a1a1a;border-color:var(--gold)}
 .slotline{font-size:13px;color:var(--t3);padding:12px 0 14px}
 .h2l{font-size:13px;color:var(--t3);font-weight:400}
 </style></head>
@@ -137,35 +141,44 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
  <!-- 홈 -->
  <section class="page on" id="p-home">
   <div class="todo" id="todo"></div>
-  <div class="mkc" id="mkcard" onclick="openMK()"></div>
-  <div class="rules"><div><b>1</b>매수 알림<br>→ 사기</div><div><b>2</b>카카오에<br>손절 −5% 걸기</div><div><b>3</b>매도 알림<br>→ 팔기</div></div>
-  <h2>🔵 스윙 보유 <small id="slotinfo"></small></h2>
+  <div class="mkline" id="mkline" onclick="goTab('mkt')"></div>
+  <div class="sum" id="homesum"></div>
+  <h2>📌 내 보유 <small id="slotinfo"></small></h2>
   <div class="hl" id="pos"></div>
-  <div class="hl" id="luhold" style="display:none;margin-bottom:10px"></div>
-  <h2 id="luh">⚡ 상한가 후보 <small onclick="openLU()" style="color:var(--gold)">규칙·성적</small></h2>
-  <div class="hl" id="lucard" onclick="openLU()"></div>
-  <button class="morebtn" id="morebtn" onclick="toggleMore()"></button>
-  <div id="more">
-  <div class="money" id="money"></div>
-  <div class="card goal" id="goalcard" onclick="openSet('u_goal')"></div>
-  <div class="mkt" id="lights"></div>
+  <div style="display:none"><div id="luhold"></div><div id="lucard"></div><div id="luh"></div><div id="mkcard"></div><div id="more"></div><button id="morebtn"></button><div id="qhold"></div><div id="qholdh"></div><div id="uscard"></div><div id="ush"></div></div>
+ </section>
+
+ <!-- 단타 -->
+ <section class="page" id="p-lu">
+  <h2 style="margin-top:4px">⚡ 오늘의 상한가 후보 <small>하루 1종목 · 없으면 쉼</small></h2>
+  <div class="hl" id="lucard2"></div>
+  <div id="lu_mine"></div>
+  <div class="card" id="lu_body"></div>
+ </section>
+
+ <!-- 시장·브리핑 -->
+ <section class="page" id="p-mkt">
+  <div style="display:none"><div id="mkcard2"></div></div>
   <div class="card" id="briefcard" style="display:none;margin-top:12px" onclick="openBrief()"></div>
-  <h2 id="qholdh" style="display:none">장기 우량주 보유 <small>눌러서 수정</small></h2>
-  <div class="hl" id="qhold" style="display:none"></div>
-  <div class="card" id="corecard" style="display:none;margin-top:12px" onclick="goETF()"></div>
-  <div id="uscard" style="display:none"></div><div id="ush" style="display:none"></div>
+  <div id="mk_body"></div>
+  <h2>💰 내 투자 현황</h2>
+  <div class="money" id="money" style="margin-top:0"></div>
+  <div class="card goal" id="goalcard" onclick="openSet('u_goal')"></div>
   <h2>💰 내 매매 기록 <small>이 폰에만 저장</small></h2>
   <div class="card" id="mytrades"></div>
   <h2>📊 앱 추천 실제 성적 <small>모두에게 같은 기록</small></h2>
   <div class="card" id="track"></div>
+  <div class="card" id="corecard" style="display:none;margin-top:12px" onclick="goETF()"></div>
   <h2>최근 알림</h2>
   <div class="hl" id="alerts"></div>
-  </div>
+  <div class="mkt" id="lights" style="display:none"></div>
  </section>
 
  <!-- 추천 -->
  <section class="page" id="p-pick">
   <div id="mine_pick"></div>
+  <h2 style="margin-top:4px">🤖 앱 추천 보유 <small id="modelinfo">앱이 규칙대로 사고판 5칸 · 참고용</small></h2>
+  <div class="hl" id="modelpos" style="margin-bottom:14px"></div>
   <div class="seg"><button class="on" data-s="picks">매수 신호</button><button data-s="watch">관심</button><button data-s="rejected">걸러진 종목</button></div>
   <div id="picks"></div>
   <p class="note" id="scaninfo"></p>
@@ -259,7 +272,9 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 <nav class="tabbar"><div>
  <button class="on" data-p="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</button>
  <button data-p="pick"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>스윙</button>
+ <button data-p="lu"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>단타</button>
  <button data-p="long"><svg viewBox="0 0 24 24"><path d="M12 21c-4-3-7-6-7-10a7 7 0 0 1 14 0c0 4-3 7-7 10z"/><path d="M12 7v6M9 10h6"/></svg>장기</button>
+ <button data-p="mkt"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>시장</button>
  <button data-p="guide"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>가이드</button>
 </div></nav>
 
@@ -320,22 +335,25 @@ const MKL={attack:['var(--green)','🟢','공격'],normal:['var(--yellow)','🟡
 function spark(vals,color,h=34,ref){const v=vals.filter(x=>x!=null);if(v.length<2)return '';const mn=Math.min(...v,ref??Infinity),mx=Math.max(...v,ref??-Infinity),W=300,
  y=x=>h-2-(x-mn)/((mx-mn)||1)*(h-4),pts=vals.map((x,i)=>x==null?'':`${(i/(vals.length-1)*W).toFixed(1)},${y(x).toFixed(1)}`).filter(Boolean).join(' ');
  return `<svg viewBox="0 0 ${W} ${h}" style="width:100%;height:${h}px;display:block">${ref!=null?`<line x1="0" x2="${W}" y1="${y(ref)}" y2="${y(ref)}" stroke="var(--t3)" stroke-dasharray="3 3" stroke-width="1"/>`:''}<polyline fill="none" stroke="${color}" stroke-width="2" points="${pts}"/></svg>`}
-function drawMK(){const el=$('#mkcard');if(!el)return;if(!MK||!MK.level){el.style.display='none';return}el.style.display='';const L=MKL[MK.level],b=MK.breadth||{},top=(MK.sectors_20d||[]).slice(0,2).map(x=>x.name).join(', ');
+function drawMK(){const ln=$('#mkline');if(ln){if(MK&&MK.level){const L=MKL[MK.level];ln.innerHTML=`<span class="mkdot" style="background:${L[0]}"></span>오늘 시장 <b>${L[2]}</b><span class="mut">${MK.level==='defend'?'· 스윙 매수 쉼':MK.level==='attack'?'· 매수 신호 적극':'· 신중하게'}</span><span class="mut" style="margin-left:auto">시장 탭 ›</span>`}else ln.innerHTML=''}
+ const mb=$('#mk_body');if(mb)mb.innerHTML=MK?openMK(true):'<div class="card empty">평일 장 마감 후(15:35) 시장 분석이 나와요.</div>';
+ const el=$('#mkcard2');if(!el)return;if(!MK||!MK.level){el.style.display='none';return}el.style.display='';const L=MKL[MK.level],b=MK.breadth||{},top=(MK.sectors_20d||[]).slice(0,2).map(x=>x.name).join(', ');
  el.innerHTML=`<div class="mk1"><span class="mkdot" style="background:${L[0]}"></span><b>오늘 시장: ${L[2]}</b><span class="mut" style="margin-left:auto;font-size:12px">${dd((MK.breadth&&MK.breadth.d)||MK.date)} 마감 · 자세히 ›</span></div>
  <div class="mk2">${MK.label.split(' — ')[1]||''}</div>
  <div class="mk3"><span>60일선 위 종목 <b style="color:${(b.b60||0)<40?'var(--red)':'var(--t1)'}">${Math.round(b.b60||0)}%</b> <span style="font-size:11px">(40% 미만 쉼)</span></span><span>ADR <b>${b.adr?Math.round(b.adr)+'%':'-'}</b></span>${top?`<span>강한 업종 <b>${top}</b></span>`:''}</div>`}
-function openMK(){if(!MK)return;const H=MK.hist||[],L=MKL[MK.level],T=(MK.sectors_today||[]),S=(MK.sectors_20d||[]),TH=MK.themes||[];
+function openMK(inline){if(!MK)return '';const H=MK.hist||[],L=MKL[MK.level],T=(MK.sectors_today||[]),S=(MK.sectors_20d||[]),TH=MK.themes||[];
  const row=(nm,v,unit='%')=>`<div class="li"><span>${nm}</span><span class="${v>=0?'up':'dn'}">${sg(v,1)}</span></div>`;
- $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">📊 오늘의 시장 분석</b><button class="back" onclick="closeSheet()">닫기</button></div>
- <div style="max-height:72vh;overflow:auto">
- <div class="card" style="margin-top:10px;border-color:${L[0]}"><b style="font-size:16px">${L[1]} ${MK.label}</b><ul style="margin:8px 0 0;padding-left:18px;color:var(--t2);font-size:13px;line-height:1.7">${(MK.reasons||[]).map(r=>`<li>${r}</li>`).join('')}</ul></div>
+ const body=`<div class="card" style="margin-top:10px;border-color:${L[0]}"><b style="font-size:16px">${L[1]} ${MK.label}</b><ul style="margin:8px 0 0;padding-left:18px;color:var(--t2);font-size:13px;line-height:1.7">${(MK.reasons||[]).map(r=>`<li>${r}</li>`).join('')}</ul></div>
  <h2>시장 폭 <small>60일선 위 종목 비율 · 최근 40일</small></h2><div class="card">${spark(H.map(x=>x.b60),'var(--gold)',44,40)}<div class="mut" style="font-size:12px;margin-top:6px">점선 40%. 이 선 아래면 대부분 종목이 약한 장이라 스윙 매수를 쉬어요 (과거 6년 검증으로 정한 기준).</div></div>
  <h2>ADR <small>20일 오른 종목 ÷ 내린 종목</small></h2><div class="card">${spark(H.map(x=>x.adr),'var(--dn)',44,100)}<div class="mut" style="font-size:12px;margin-top:6px">점선 100%. 75% 아래는 과매도(바닥 근처일 수 있음), 120% 위는 과열(추격 조심).</div></div>
  <h2>최근 20일 강한 업종</h2><div class="card">${S.slice(0,6).map(x=>row(x.name,x.r)).join('')}<div class="mut" style="font-size:12px;margin-top:6px">약한 업종: ${S.slice(-3).map(x=>x.name+' '+sg(x.r,0)).join(' · ')}</div></div>
  <h2>오늘 많이 오른 업종 · 테마</h2><div class="card">${T.slice(0,4).map(x=>row(x.name,x.chg)).join('')}${TH.slice(0,4).map(x=>row('테마 · '+x.name,x.chg)).join('')}</div>
- <p class="note">시장 판단은 지수 추세, 시장 폭, ADR을 합쳐서 정해요. 🔴 방어(신호등 빨강 또는 60일선 위 종목 40% 미만)일 때는 스윙 매수 신호를 내지 않아요. 업종·테마는 참고용이에요 — 과거 검증에서 강한 업종 종목이 꾸준히 더 좋지는 않았어요.</p></div>`;$('#sheet').classList.add('on')}
+ <p class="note">시장 판단은 지수 추세, 시장 폭, ADR을 합쳐서 정해요. 🔴 방어(신호등 빨강 또는 60일선 위 종목 40% 미만)일 때는 스윙 매수 신호를 내지 않아요. 업종·테마는 참고용이에요 — 과거 검증에서 강한 업종 종목이 꾸준히 더 좋지는 않았어요.</p>`;
+ if(inline)return body;$('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">📊 오늘의 시장 분석</b><button class="back" onclick="closeSheet()">닫기</button></div><div style="max-height:72vh;overflow:auto">${body}</div>`;$('#sheet').classList.add('on')}
 function toggleMore(){lsSet('more',!ls('more',false));drawMore()}
 function drawMore(){const on=ls('more',false);$('#more').className=on?'':'off';$('#morebtn').textContent=on?'접기 ▴':'시장·목표·장기·알림 더 보기 ▾'}
+function rejectSwing(code){setHold(code,{skip:true});doneMark(code);draw();toast2('이번 신호는 건너뛰어요')}
+function luReject(){const P=LU&&LU.pick;if(!P)return;lsSet('lurej',P.date);const D=doneGet();D['단타'+P.name+' (선택)']=true;lsSet('done-'+todayKey(),D);draw();toast2('이번 단타 후보는 건너뛰어요')}
 function luhold(){return ls('luhold',null)}
 function openLUHoldEdit(){const P=LU&&LU.pick,h=luhold()||{};const nm=h.name||(P&&P.name);if(!nm)return;const pr=h.price||(P&&P.price)||0,q=h.qty!=null?h.qty:Math.floor((U().lu||0)/(pr||1));
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">⚡ ${nm} · 단타 보유</b><button class="back" onclick="closeSheet()">닫기</button></div>
@@ -408,12 +426,14 @@ function drawLUHold(){const h=luhold(),el=$('#luhold');if(!el)return;if(!h){el.s
  el.innerHTML=`<div class="hr" onclick="openLUHold()"><div class="a"><span class="nm">⚡ ${h.name}<span class="tag ${st[0]}">${st[1]}</span><small>${h.qty}주</small></span><span style="text-align:right"><span class="pc">${pct==null?'-':sg(pct)}</span><div class="mut" style="font-size:12px">${cur?'지금 '+num(cur)+(LU.pick.now.t?' · '+LU.pick.now.t:''):'내일 장중에 갱신'}</div></span></div>
  <div class="b"><span>손절 <b style="color:var(--dn)">${num(h.stop)}</b></span><span>매수 <b style="color:var(--t1)">${num(h.price)}</b> · ${man(h.price*h.qty)} 원</span><span>익절 <b style="color:var(--up)">${num(h.half)}</b></span></div>
  <div class="mut" style="font-size:12px;margin-top:6px">+15% 알림 오면 전량 매도 · 아니면 다음 거래일 15:20 전 정리 · 누르면 수정·판매${L.length?` · 지금까지 ${L.length}번 ${sw(tot)}`:''}</div></div>`}
-function drawLU(){const el=$('#lucard'),hd=$('#luh'),u=U();if(!LU||!LU.date){el.style.display=hd.style.display='none';return}el.style.display=hd.style.display='';
+function drawLU(){const el=$('#lucard2'),u=U();const lb=$('#lu_body');if(lb)lb.innerHTML=LU?openLU(true):'';
+ const lm=$('#lu_mine'),lh=luhold();if(lm)lm.innerHTML=lh?`<h2>📌 내 단타 보유</h2><div class="hl">${holdRow(myHoldings().find(x=>x.kind==='lu'))}</div>`:'';
+ if(!LU||!LU.date){el.innerHTML='<div class="slotline">평일 15:32 이후 후보가 나와요.</div>';return}
  const P=LU.pick,st=LU.stats,today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,'');
  let h='';if(P){const q=u.lu?Math.floor(u.lu/P.price):0,isToday=P.date===today;
   h=`<div class="hr"><div class="a"><span class="nm">${P.name}<small>${P.market==='KOSDAQ'?'코스닥':'코스피'} · 거래대금 ${num(P.amt)}억</small></span><span style="text-align:right"><span class="pc">${num(P.price)}</span><div class="mut" style="font-size:12px">${dd(P.date)} 상한가 종가</div></span></div>
   <div class="b"><span>손절 <b style="color:var(--dn)">${num(P.stop)}</b></span><span>+15% 익절 <b style="color:var(--up)">${num(P.half)}</b></span><span>상한가 ${num(P.lu_next)}</span></div>
-  <div style="font-size:12.5px;margin-top:8px;line-height:1.6;color:var(--t2)">${isToday?`① 지금~16:00 <b style="color:var(--t1)">시간외 종가</b>로 사거나 ② 내일 시초가가 <b style="color:var(--t1)">${num(P.price)}~${num(P.open_max)}원</b>일 때만${q?` · <b style="color:var(--t1)">${q}주</b> (${man(q*P.price)} 원)`:' · ⚙에서 단타 금액을 넣으면 수량을 계산해요'}`:`오늘이 정리하는 날: 상한가가 아니면 <b style="color:var(--t1)">15:20 전 전량 매도</b>`}${P.young?'<br>상장 1년이 안 된 종목이라 52주 신고가가 "상장 후 최고가"예요':''}</div>${catHtml(P)}${!luhold()&&isToday?`<div class="ab" onclick="event.stopPropagation()"><button onclick="openLUHold()">📌 구매 기록</button></div>`:''}</div>`}
+  <div style="font-size:12.5px;margin-top:8px;line-height:1.6;color:var(--t2)">${isToday?`① 지금~16:00 <b style="color:var(--t1)">시간외 종가</b>로 사거나 ② 내일 시초가가 <b style="color:var(--t1)">${num(P.price)}~${num(P.open_max)}원</b>일 때만${q?` · <b style="color:var(--t1)">${q}주</b> (${man(q*P.price)} 원)`:' · ⚙에서 단타 금액을 넣으면 수량을 계산해요'}`:`오늘이 정리하는 날: 상한가가 아니면 <b style="color:var(--t1)">15:20 전 전량 매도</b>`}${P.young?'<br>상장 1년이 안 된 종목이라 52주 신고가가 "상장 후 최고가"예요':''}</div>${catHtml(P)}${isToday?(luhold()?'<div class="slotline" style="padding:8px 0 0">📌 구매함 — 홈 화면에서 관리돼요</div>':ls('lurej','')===P.date?'<div class="slotline" style="padding:8px 0 0">거절함 — 이번 후보는 건너뜀</div>':`<div class="ab" onclick="event.stopPropagation()"><button class="buyb" onclick="openLUHoldEdit()">구매</button><button onclick="luReject()">거절</button></div>`):''}</div>`}
  else h=`<div class="slotline">${dd(LU.date)} — 조건에 맞는 상한가 종목이 없어요. 오늘은 쉬어요.</div>`;
  h+=`<div class="slotline" style="padding-top:${P?6:0}px">${st?`실제 성적 ${st.n}회: 다음날 상한가 ${st.limit}회 · 규칙대로 평균 ${sg(st.avg_rule)} · 이긴 날 ${st.win}회`:'과거 6년: 다음날 상한가 16% · 평균 +4.4% · 10번 중 1번은 −12% 이하'}</div>`;el.innerHTML=h}
 const CATC={'공시 재료':'ok','뉴스·테마':'warn','재료 불명':'sell'};
@@ -422,9 +442,8 @@ function catHtml(P){if(!P||!P.cat)return '';const D=P.disc||[],N=P.news||[],T=P.
  ${D.map(t=>`<div class="ci">📄 ${t}</div>`).join('')}${N.slice(0,2).map(n=>`<a class="ci" href="${n.u}" target="_blank" rel="noopener">📰 ${n.t} <span class="mut">${n.o||''}</span></a>`).join('')}
  ${!D.length&&!N.length?'<div class="ci mut">오늘 나온 공시·뉴스가 없어요. 이유 없이 오른 종목은 더 조심하세요.</div>':''}
  <div class="ci mut" style="font-size:11.5px">재료는 참고용이에요. 소문성 기사뿐이면 건너뛰는 것도 방법입니다.</div></div>`}
-function openLU(){if(!LU)return;const H=(LU.history||[]).filter(h=>!h.none),C=LU.cands||[];
- $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">⚡ 상한가 단타 규칙</b><button class="back" onclick="closeSheet()">닫기</button></div>
- <div style="max-height:70vh;overflow:auto;font-size:13.5px;line-height:1.65;color:var(--t2)">
+function openLU(inline){if(!LU)return '';const H=(LU.history||[]).filter(h=>!h.none),C=LU.cands||[];
+ const body=`<div style="font-size:13.5px;line-height:1.65;color:var(--t2)">
  <p><b style="color:var(--t1)">고르는 법</b>: 오늘 상한가로 마감 + 52주 신고가 + 최근 90일 악재 공시 없음 + 거래대금 50억 이상 → 거래대금 1위 한 종목. 없으면 쉽니다.</p>
  <p><b style="color:var(--t1)">사기</b>: 15:40~16:00 시간외 종가(가장 통계에 맞음), 못 샀으면 다음날 시초가가 0~+10%일 때만. 마이너스로 시작하거나 +10% 넘게 시작하면 사지 않기.</p>
  <p><b style="color:var(--t1)">팔기</b>: 손절 −5% 자동 설정 · +15% 알림이 오면 전량 매도 · 상한가 알림이 와도 전량 매도 · 아니면 다음날 15:20 전 전량 정리. 물타기 금지.</p>
@@ -432,7 +451,8 @@ function openLU(){if(!LU)return;const H=(LU.history||[]).filter(h=>!h.none),C=LU
  <h2>재료별 실제 성적 <small>자동 기록</small></h2>${(LU.cat_stats||[]).length?`<table class="tbl"><tr><th>재료</th><th>횟수</th><th>다음날 상한가</th><th>평균</th></tr>${LU.cat_stats.map(c=>`<tr><td style="white-space:normal">${c.k}</td><td>${c.n}</td><td>${c.limit}</td><td>${sg(c.avg)}</td></tr>`).join('')}</table><p class="mut" style="font-size:12px">✅ = 앱 추천 조건 통과 종목. 오늘 상한가 종목 전체를 재료별로 나눠 다음날 종가 수익(비용 차감)을 기록해요. 1~2달 쌓이면 재료를 기준에 넣을지 판단합니다.</p>`:'<div class="mut" style="font-size:13px">오늘부터 기록을 시작해요. 다음날 결과가 나오면 여기에 쌓입니다.</div>'}
  <h2>오늘 상한가 종목</h2><table class="tbl"><tr><th>종목</th><th>거래대금</th><th>신고가</th><th>재료</th></tr>${C.map(c=>`<tr class="${c.ok?'cur':''}"><td style="white-space:normal">${c.name}${c.bad&&c.bad.length?' <span class="dn" style="font-size:11px">악재</span>':''}</td><td>${num(c.amt)}억</td><td>${c.new_high?'O':'-'}</td><td style="white-space:normal;font-size:11.5px">${c.cat||'-'}</td></tr>`).join('')||'<tr><td colspan=4 class="mut">없음</td></tr>'}</table>
  <h2>지난 후보 성적</h2>${H.slice(0,15).map(h=>`<div class="li"><span>${dd(h.date)} ${h.name}</span><span>${h.next?`${h.limit?'🔥 상한가 ':''}종가 ${sg(h.ret_close)} · 규칙 ${sg(h.ret_rule)}`:'<span class="mut">결과 대기</span>'}</span></div>`).join('')||'<div class="mut">아직 없음</div>'}
- </div>`;$('#sheet').classList.add('on')}
+ </div>`;
+ if(inline)return body;$('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">⚡ 상한가 단타 규칙</b><button class="back" onclick="closeSheet()">닫기</button></div><div style="max-height:70vh;overflow:auto">${body}</div>`;$('#sheet').classList.add('on')}
 function drawUS(){return;const el=$('#uscard');if(!US||!US.settings){el.innerHTML='<div class="slotline">아직 데이터가 없습니다</div>';return}const P=US.positions||[],S=US.settings;
  el.innerHTML=(P.length?P.map(p=>`<div class="hr"><div class="a"><span class="nm">${p.name}<small>${p.sym}</small></span><span class="pc">${sg(p.pct||0)}</span></div>
  <div class="b"><span>매수 ${usd(p.entry)} · 현재 ${usd(p.price)}</span><span>매도선 ${usd(p.stop)} <b class="${p.price/p.stop-1<0.03?'dn':''}" style="font-weight:600">(${((p.stop/p.price-1)*100).toFixed(0)}%)</b></span></div></div>`).join(''):'<div class="slotline">보유 없음 · 다음 달 첫 거래일에 새로 고릅니다</div>')+
@@ -449,6 +469,7 @@ function openUS(){if(!US)return;const S=US.settings,P=US.positions||[],R=US.rank
  <p class="note">−5% 손절 / +20% 익절은 적용하지 않아요. 오르는 종목을 길게 들고 갑니다. 검증(2005~2026, 원화 기준): 연 약 28%, 최대 낙폭 −35%. 지금 대형주 목록으로 과거를 돌려 실제보다 좋게 나왔을 수 있어요(생존 편향). 실제 기대는 이보다 낮게 잡으세요. 미국 주식 수익은 연 250만 원 초과분에 22% 양도세.</p></div>`;
  $('#sheet').classList.add('on')}
 function curBrief(){if(!BR)return null;const a=BR.morning,b=BR.close;if(a&&b)return a.time>b.time?a:b;return a||b}
+function goTab(t){const b=document.querySelector('.tabbar button[data-p='+t+']');if(b)b.click()}
 function goETF(){document.querySelector('.tabbar button[data-p=long]').click();document.querySelector('#lseg button[data-l=etf]').click()}
 function drawCore(){const C=(LG&&LG.core)||[],el=$('#corecard');if(!C.length||!U().lt){el.style.display='none';return}el.style.display='';
  el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b>🌱 코어 ETF 3종</b><span class="mut" style="font-size:12px">매달 적립 ›</span></div>`+C.map(c=>`<div class="li"><span>${c.name.replace('TIGER ','')}</span><span>${num(c.price)}원 <span class="mut" style="font-size:12px">고점 대비</span> ${sg(c.dd)}${c.level>=20?' <span class="chip new" style="padding:2px 7px">추가매수 기회</span>':''}</span></div>`).join('')}
@@ -528,7 +549,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261205174034';
+const VERSION='20261205183343';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -692,12 +713,12 @@ function todoList(){const T=[],k=todayKey(),s=ST.settings||{};
  (ST.alerts||[]).filter(a=>a.t.startsWith(k)&&(a.k==='buy'||a.k==='sell')).forEach(a=>{const m=a.m.split(' — '),buy=a.k==='buy';
   const nm=m[0].replace(/^[^:]+:\s*/,''),pp=[...(ST.positions||[]),...(ST.picks||[])].find(x=>x.name===nm),code=pp?pp.code:'';
   const per=U().kr/((ST.settings||{}).slots||5),px=pp?(pp.entry||pp.price):0;
-  T.push({v:buy?'사기':'팔기',c:buy?'':'sell',t:nm,code:buy?code:'',s:buy?(px?`${num(px)}원 근처 · 약 ${Math.floor(per/px)}주 (${man(per)} 원) · 구매 후 눌러서 가격 입력`:(m[1]||'')):(m[1]||'')})});
+  T.push({v:buy?'사기':'팔기',c:buy?'':'sell',t:nm,code:buy?code:'',s:buy?(px?`${num(px)}원 근처 · 약 ${Math.floor(per/px)}주 (${man(per)} 원) · 사면 구매, 안 사면 거절`:(m[1]||'')):(m[1]||'')})});
  (ST.positions||[]).forEach(p=>{if(p.level==='warn')T.push({v:'주의',c:'up',t:p.name,s:p.status})});
  if(US&&U().us)(US.alerts||[]).filter(a=>a.t.startsWith(k)&&!/바꿀 종목 없음/.test(a.m)).forEach(a=>{const sell=/매도/.test(a.m.slice(0,6));
   T.push({v:sell?'미국 팔기':'미국 주문',c:sell?'sell':'us',t:sell?a.m.replace(/^🔴 매도:\s*/,'').split(' → ')[0]:'오늘 밤 예약 주문',s:sell?'오늘 밤 매도 예약':a.m.replace(/^.*?—\s*/,'').replace(/ · 오늘 밤 예약 주문.*$/,'').replace(/ — 종목당.*$/,'').replace(/종목당 약 \d+만 원/,'')+` — 종목당 ${man(U().us/5)} 원`})});
  if(LU&&LU.pick&&U().lu){const P=LU.pick,td=new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,''),q=Math.floor(U().lu/P.price);
-  if(P.date===td)T.push({v:'단타',c:'up',t:P.name+' (선택)',s:`16:00까지 시간외 종가 ${num(P.price)}원 × ${q}주 · 손절 ${num(P.stop)}원`});
+  if(P.date===td&&!luhold()&&ls('lurej','')!==P.date)T.push({v:'단타',c:'up',t:P.name+' (선택)',s:`16:00까지 시간외 종가 ${num(P.price)}원 × ${q}주 · 손절 ${num(P.stop)}원`});
   else if(!luhold()&&(new Date(Date.now()+9*3600e3)).getUTCHours()*100+(new Date(Date.now()+9*3600e3)).getUTCMinutes()<1530)T.push({v:'단타 정리',c:'sell',t:P.name+' (샀다면)',s:`상한가가 아니면 15:20 전 전부 매도 · +15%(${num(P.half)}원) 알림 오면 전량`})}
  {const h=luhold(),td=new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,'');if(h&&h.date!==td)T.push({v:'단타 정리',c:'sell',t:h.name+' '+h.qty+'주',s:`상한가가 아니면 15:20 전 전부 매도 · ${num(h.half)}원 알림 오면 전량 매도 · 판매 후 눌러서 기록`,lu:1})}
  Object.keys(qhold()).forEach(c=>{const r=qStatus(c);if(r&&(r.lv==='sell'||r.lv==='take'))T.push({v:r.lv==='sell'?'팔기':'일부 팔기',c:'sell',t:r.d.name+' (장기)',s:r.S.filter(x=>x[0]===r.lv)[0][1]})});
@@ -713,7 +734,9 @@ function drawHome(){
   (C.T.length?`<div class="none" style="padding-bottom:4px">다음 거래일 <b>${C.lab}</b>에 할 일</div>`+C.T.map(t=>`<div class="act" onclick="${t.lu?'openLUHold()':''}"><span class="vb ${t.c}">${t.v}</span><div class="tx">${t.t}<small>${t.s}</small></div></div>`).join(''):`<div class="none">다음 거래일은 <b>${C.lab}</b>이에요. 푹 쉬세요.</div>`);}
  const T=open?todoList():[];
  if(open)$('#todo').innerHTML=`<div class="d"><span>${n.getUTCMonth()+1}월 ${n.getUTCDate()}일 ${wk}요일</span><span>오늘 할 일</span></div>`+
-  (T.length?(()=>{const D=doneGet(),left=T.filter(t=>!D[t.v+t.t]&&!(t.code&&D['code:'+t.code])).length;return `<h1>${left?left+'가지만 하면 돼요':'오늘 할 일 끝! 👏'}</h1>`+T.map(t=>{if(t.code&&D['code:'+t.code])D[t.v+t.t]=true;return t}).map(t=>`<div class="act ${D[t.v+t.t]?'done':''}" onclick="${t.lu?'openLUHold()':t.code&&!D[t.v+t.t]?`openHold('${t.code}')`:t.v==='단타'&&!luhold()?'openLUHold()':`doneTog('${(t.v+t.t).replace(/'/g,'')}')`}"><span class="vb ${t.c}">${t.v}</span><div class="tx">${t.t}<small>${t.s}</small></div><span class="ck">${D[t.v+t.t]?'✓':''}</span></div>`).join('')+`<div class="none" style="padding-top:8px;font-size:12px;opacity:.7">한 일은 눌러서 체크하세요</div>`})()
+  (T.length?(()=>{const D=doneGet(),left=T.filter(t=>!D[t.v+t.t]&&!(t.code&&D['code:'+t.code])).length;return `<h1>${left?left+'가지만 하면 돼요':'오늘 할 일 끝! 👏'}</h1>`+T.map(t=>{if(t.code&&D['code:'+t.code])D[t.v+t.t]=true;return t}).map(t=>{const done=D[t.v+t.t],buy=(t.code||t.v==='단타')&&!done;
+  const btn=buy?`<div class="tb"><button class="buyb" onclick="event.stopPropagation();${t.code?`openHoldEdit('${t.code}')`:'openLUHoldEdit()'}">구매</button><button onclick="event.stopPropagation();${t.code?`rejectSwing('${t.code}')`:'luReject()'}">거절</button></div>`:'';
+  return `<div class="act ${done?'done':''}" onclick="${buy?'':t.lu?'openLUHold()':`doneTog('${(t.v+t.t).replace(/'/g,'')}')`}"><span class="vb ${t.c}">${t.v}</span><div class="tx">${t.t}<small>${t.s}</small>${btn}</div>${buy?'':`<span class="ck">${done?'✓':''}</span>`}</div>`}).join('')+`<div class="none" style="padding-top:8px;font-size:12px;opacity:.7">사는 종목은 구매·거절, 나머지는 한 뒤 눌러서 체크</div>`})()
    :`<h1>오늘은 할 일이 없어요</h1><div class="none">${(ST.market&&Object.values(ST.market).some(m=>m.light==='red'))?'시장이 하락 추세라 쉬어 갑니다. ':''}알림이 오면 그때 앱을 여세요.</div>`);
  const u=U(),km=krMoney(),um=usMoney(),lm=ltMoney();
  $('#money').innerHTML=`<div onclick="openSet('u_kr')"><span>🔵 스윙 ✎</span><b>${u.kr?man(km.value):'-'}</b><em>${u.kr?sg((km.value/u.kr-1)*100):'안 함'}</em></div>
@@ -721,9 +744,9 @@ function drawHome(){
   <div onclick="openSet('u_lt')"><span>장기 적립 ✎</span><b>${lm&&lm.value?man(lm.value):u.lt?'-':'-'}</b><em>${lm&&lm.principal?sg((lm.value/lm.principal-1)*100):u.lt?'매달 '+man(u.lt):'안 함'}</em></div>`;
  $('#lights').innerHTML=[['kospi','코스피'],['kosdaq','코스닥']].map(([k,nm])=>{const m=(ST.market||{})[k]||{},L=LIGHT[m.light]||LIGHT.yellow;
   return `<span><i style="background:${L[0]}"></i>${nm} ${m.chg!=null?sg(m.chg,2):''} <b style="color:${L[0]};font-weight:700">${L[1]}</b></span>`}).join('');
- $('#slotinfo').textContent=`${P.length}/${s.slots}종목 · 종목당 ${man(u.kr/s.slots)} 원`;
- let html=P.filter(p=>!mySold(p.code)).map(myPos).map(p=>{const lo=p.myStop,hi=p.myTgt,cur=p.cur,x=Math.max(0,Math.min(100,(cur-lo)/(hi-lo)*100)),e=(p.myEntry-lo)/(hi-lo)*100;
-  const tg=p.skip?['warn','안 삼']:cur<=lo*1.02?['sell','손절 임박']:cur>=hi*0.95?['ok','목표 임박']:p.level==='warn'?['warn','주의']:!p.mine?['warn','실제 매수가 입력']:null;
+ $('#modelinfo').textContent=`${P.length}/${s.slots}칸 · 종목당 ${man(u.kr/s.slots)} 원 기준 · 참고용`;
+ let html=P.map(myPos).map(p=>{const lo=p.myStop,hi=p.myTgt,cur=p.cur,x=Math.max(0,Math.min(100,(cur-lo)/(hi-lo)*100)),e=(p.myEntry-lo)/(hi-lo)*100;
+  const tg=p.skip?['warn','거절함']:mySold(p.code)?['','판매함']:p.mine?['ok','📌 내가 삼']:cur<=lo*1.02?['sell','손절 임박']:cur>=hi*0.95?['ok','목표 임박']:null;
   return `<div class="hr ${p.skip?'skip':''}" onclick="this.classList.toggle('open')"><div class="a"><span class="nm">${p.name}${tg?`<span class="tag ${tg[0]}">${tg[1]}</span>`:''}<small>${p.myQty}주</small></span><span style="text-align:right"><span class="pc">${sg(p.myPct)}</span><div class="mut" style="font-size:12px">지금 ${num(cur)}</div></span></div>
   <div class="bar"><span class="lo" style="width:${e}%"></span><span class="hi" style="width:${100-e}%;left:auto"></span><em style="left:${e}%"></em><i style="left:${x}%"></i></div>
   <div class="b"><span>손절 <b style="color:var(--dn)">${num(lo)}</b></span><span>매수 <b style="color:var(--t1)">${num(p.myEntry)}</b> · ${man(p.myEntry*p.myQty)} 원</span><span>목표 <b style="color:var(--up)">${num(hi)}</b></span></div>
@@ -731,8 +754,15 @@ function drawHome(){
   <div class="kk">${p.ctx&&p.ctx.news_t?'📰 '+p.ctx.news_t+'<br>':''}내 매수가 ${num(p.myEntry)}원 × ${p.myQty}주 · ${dd(p.date)}${p.mine?'':' (앱 기준 값)'}<br>${p.status&&p.status!=='보유 유지'?p.status+'<br>':''}카카오 자동 설정: <b>손절 ${num(lo)}원</b> · 목표 ${num(hi)}원은 앱이 알려드려요<br>평가 손익 ${sw((cur-p.myEntry)*p.myQty)}
   <div class="ab"><button onclick="event.stopPropagation();openHoldEdit('${p.code}')">구매가 수정</button><button class="sellb" onclick="event.stopPropagation();openSell('swing','${p.code}')">판매</button></div></div></div>`}).join('');
  const free=s.slots-P.length;
- if(free>0)html+=`<div class="slotline">${P.length?'':'보유 종목 없음 · '}빈 자리 ${free}개 · 평일 14:20 이후 조건 맞는 종목이 나오면 알려드려요</div>`;
- $('#pos').innerHTML=html;
+ if(free>0)html+=`<div class="slotline">${P.length?'':'앱 추천 보유 없음 · '}빈 자리 ${free}개 · 평일 14:20 이후 조건 맞는 종목이 나오면 알려드려요</div>`;
+ $('#modelpos').innerHTML=html;
+ const MH=myHoldings(),cnt=k=>MH.filter(h=>h.kind===k).length;
+ $('#slotinfo').textContent=`스윙 ${cnt('swing')}/${s.slots} · 단타 ${cnt('lu')}/1 · 장기 ${cnt('long')}`;
+ $('#pos').innerHTML=MH.length?MH.map(h=>{const warn=h.cur&&h.stop&&h.cur<=h.stop*1.02?['sell','손절 임박']:h.cur&&h.tgt&&h.cur>=h.tgt*0.95?['ok',h.kind==='lu'?'익절 임박':'목표 임박']:h.lv==='sell'?['sell','매도 신호']:h.lv==='take'?['ok','일부 익절']:null;
+  return holdRow(h).replace('</span><small>',`</span>${warn?`<span class="tag ${warn[0]}">${warn[1]}</span>`:''}<small>`)}).join('')
+  :`<div class="slotline">아직 보유 종목이 없어요. 매수 알림이 오면 위 <b style="color:var(--t1)">오늘 할 일</b>에서 <b style="color:var(--t1)">구매</b>를 누르세요.</div>`;
+ const tv=MH.reduce((a,h)=>a+(h.cur&&h.qty?(h.cur-h.price)*h.qty:0),0),inv=MH.reduce((a,h)=>a+(h.qty?h.price*h.qty:0),0),mr=monthReal();
+ $('#homesum').innerHTML=`<div><span>보유 평가 손익</span><b class="${tv>=0?'up':'dn'}">${MH.length?sw(Math.round(tv)):'-'}</b><em>${inv?'투자 '+man(inv)+' 원':''}</em></div><div onclick="goTab('mkt')"><span>이번 달 실현 손익</span><b class="${mr>=0?'up':'dn'}">${sw(Math.round(mr))}</b><em>목표 ${man(U().goal)} 원</em></div>`;
  const A=ST.alerts||[];$('#alerts').innerHTML=A.length?A.slice(0,5).map(a=>`<div class="al"><div class="t">${a.t}</div><div>${a.m}</div></div>`).join(''):'<div class="al mut">아직 알림이 없습니다.</div>';
 }
 function toggleK(el){const k=el.closest('.card').querySelector('.kv');k.style.display=k.style.display==='none'?'grid':'none'}
