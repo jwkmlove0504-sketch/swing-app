@@ -835,6 +835,21 @@ def backtest():
               ("폭20≥40% + 변동성 ≤5%", {"ok": mk(F["폭20≥40%"], F["변동성 ≤5%"])}),
               ("업종당 1종목 + 변동성 ≤5%", {"ok": mk(F["업종당 1종목"], F["변동성 ≤5%"])}),
               ("폭60≥40% + 업종당 1 + 변동성 ≤5%", {"ok": mk(F["폭60≥40%"], F["업종당 1종목"], F["변동성 ≤5%"])})]
+        if os.environ.get("SLOTGRID"):
+            rows = []
+            for sl in (2, 3, 4, 5):
+                for tg in (20, 15):
+                    ss = {**s, "slots": sl}
+                    kw = {"ok": F["폭60≥40%"]}
+                    a = run_portfolio(data, sg, days, ss, s["stop_pct"], tg, **kw)
+                    h1 = run_portfolio(data, sg, days[:half], ss, s["stop_pct"], tg, **kw)
+                    h2 = run_portfolio(data, sg, days[half:], ss, s["stop_pct"], tg, **kw)
+                    rows.append({"label": f"{sl}칸 익절{tg}", "total": a["total"], "h1": h1["total"], "h2": h2["total"], "mdd": a["mdd"],
+                                 "n": a["n"], "win": a["win"], "avg": a["avg"], "yearly": a["yearly"]})
+                    r = rows[-1]
+                    print(f"[SLOT] {r['label']:<10} 전체 {r['total']:>6}% 앞 {r['h1']:>6}% 뒤 {r['h2']:>6}% 낙폭 {r['mdd']:>6}% 거래 {r['n']:>3} 승률 {r['win']:>5}% 평균 {r['avg']:>5}% {r['yearly']}")
+            jsave(os.path.join(DOCS_DATA, "slotgrid" + ("_6y" if os.environ.get("BT_NOFILTER") else "") + ".json"), rows)
+            return
         rows = []
         for lab, kw in V:
             a = run_portfolio(data, sg, days, s, s["stop_pct"], s["target_pct"], **kw)
