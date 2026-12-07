@@ -4,11 +4,14 @@
  조건 (6년 연구에서 가장 나았던 조합): 오늘 상한가 마감 + 52주 신고가 + 최근 90일 악재 공시 없음
           + ETF·ETN·우선주·스팩 제외 + 거래대금 50억 이상 → 거래대금 1위
  과거 통계(1,480회, 오늘 종가 매수): 다음날 상한가 15.7% · 평균 +4.4% · 중간값 +1.4% · 하위10% −12% · 최악 −47%
- 규칙: 시간외 종가(15:40~16:00) 매수 또는 다음날 시초가 0~+10%일 때만 / 손절 −5% / +15% 전량 매도 / 다음날 15:20 전 정리
+ 규칙: 시간외 종가(15:40~16:00) 매수 또는 다음날 시초가 0~+10%일 때만 / 손절 −7% / +15% 전량 매도 / 다음날 15:20 전 정리 / 최대 2종목
  결과: docs/data/lu.json (실제 성적 누적)
 """
 import os
 import engine as E
+
+
+N_PICK, STOP = 2, 7      # 2026-12 검증: 최대 2종목(낙폭 −41%→−27%), 손절 −7%(승률 53→58%, 평균 +4.7→+5.1%)
 
 
 def _up_list():
@@ -49,10 +52,11 @@ def _grade(prev, cs):
     prev["limit"] = n["c"] >= e * 1.29
     # 규칙대로 했을 때 (종가 매수 → 손절 −5% / +15% 전량 / 종가 정리) 대략 수익
     lo, hi = n["l"] / e - 1, n["h"] / e - 1
-    if n["o"] / e - 1 <= -0.05:
+    st = STOP / 100
+    if n["o"] / e - 1 <= -st:
         r = n["o"] / e - 1
-    elif lo <= -0.05 and hi < 0.15:
-        r = -0.05
+    elif lo <= -st:
+        r = -st
     elif hi >= 0.15:
         r = max(n["o"] / e - 1, 0.15)
     else:
@@ -114,33 +118,37 @@ def lu_run(force=False):
     now = E.now_kst()
     today = now.strftime("%Y%m%d")
     hm = now.hour * 100 + now.minute
+    lasts = [x for x in (S.get("picks") or ([S["pick"]] if S.get("pick") else [])) if x.get("date") != today]
     # 다음날 정리 알림 (15:05 이후 1번)
-    last = S.get("pick")
-    if last and last.get("date") != today and hm >= 1505 and S.get("reminded") != today and not force:
+    if lasts and hm >= 1505 and S.get("reminded") != today and not force:
         S["reminded"] = today
-        E.push(f"⚡ 단타 정리: {last['name']}", "상한가가 아니면 15:20 전에 전량 매도하세요 (어제 상한가 후보)", 4, ["zap"])
+        E.push("⚡ 단타 정리: " + ", ".join(x["name"] for x in lasts), "샀다면: +15% 알림이 없었으면 15:20 전에 전량 매도하세요", 4, ["zap"])
         E.jsave(path, S)
-    # 다음날 장중: 어제 후보 현재가 갱신 + 손절·절반 익절 도달 알림 (샀다면)
-    if last and last.get("date") != today and 900 <= hm <= 1535:
-        try:
-            cs = E.get_candles(last["code"], 3)
-            x = cs[-1]
-            if x["d"] == today:
+    # 다음날 장중: 어제 후보 현재가 갱신 + 손절·익절·상한가 도달 알림 (샀다면)
+    if lasts and 900 <= hm <= 1535:
+        changed = False
+        for last in lasts:
+            try:
+                cs = E.get_candles(last["code"], 3)
+                x = cs[-1]
+                if x["d"] != today:
+                    continue
                 last["now"] = {"p": x["c"], "h": x["h"], "l": x["l"], "o": x["o"], "t": now.strftime("%H:%M")}
                 fl = last.setdefault("flags", {})
                 if x["l"] <= last["stop"] and not fl.get("stop"):
                     fl["stop"] = 1
-                    E.push(f"🔴 단타 손절선: {last['name']}", f"{last['stop']:,}원(−5%) 도달 — 샀다면 카카오 자동 손절을 확인하세요", 5, ["warning"])
+                    E.push(f"🔴 단타 손절선: {last['name']}", f"{last['stop']:,}원(−{STOP}%) 도달 — 샀다면 카카오 자동 손절을 확인하세요", 5, ["warning"])
                 if x["h"] >= last["half"] and not fl.get("half"):
                     fl["half"] = 1
                     E.push(f"🟢 단타 +15%: {last['name']}", f"{last['half']:,}원 도달 — 샀다면 지금 전량 매도하세요 (규칙: +15% 전량)", 5, ["moneybag"])
                 if x["h"] >= last["lu_next"] * 0.999 and not fl.get("lu"):
                     fl["lu"] = 1
                     E.push(f"🔥 단타 상한가: {last['name']}", "상한가 도달 — 아직 안 팔았다면 지금 전량 매도하세요", 4, ["fire"])
-                S["pick"] = last
-                E.jsave(path, S)
-        except Exception as e:
-            print("[단타 장중 오류]", e)
+                changed = True
+            except Exception as e:
+                print("[단타 장중 오류]", e)
+        if changed:
+            E.jsave(path, S)
     if (hm < 1532 or S.get("date") == today) and not force:
         return
     # 1) 지난 후보 성적 채우기
@@ -195,25 +203,28 @@ def lu_run(force=False):
     S["date"] = today
     S["cands"] = cands[:12]
     S["updated"] = now.strftime("%Y-%m-%d %H:%M")
-    ok = [r for r in cands if r["ok"]]
-    if ok:
-        p = ok[0]
+    ok = [r for r in cands if r["ok"]][:N_PICK]
+    S["prev"] = [x for x in (S.get("picks") or []) if x.get("date") != today]
+    picks = []
+    for p in ok:
         e = p["price"]
-        pick = {"date": today, "code": p["code"], "name": p["name"], "market": p["market"], "price": e,
-                "amt": p["amt"], "vr": p["vr"], "young": p["days"] < 250,
-                "stop": _tick_down(e * 0.95), "half": _tick_down(e * 1.15), "lu_next": _tick_down(e * 1.3),
-                "open_max": _tick_down(e * 1.10), "cat": p.get("cat"), "disc": p.get("disc", []),
-                "news": p.get("news", []), "themes": p.get("themes", [])}
-        S["pick"] = pick
-        S["history"].insert(0, dict(pick))
-        S["history"] = S["history"][:60]
-        E.push(f"⚡ 내일 상한가 후보: {p['name']}",
-               f"종가 {e:,.0f}원 · 지금~16:00 시간외 종가로 사거나, 내일 시초가가 {e:,.0f}~{pick['open_max']:,.0f}원일 때만 · "
-               f"손절 {pick['stop']:,}원 · +15% {pick['half']:,}원 알림 오면 전량 매도 · 내일 15:20 전 정리 (확률 약 16%, 고위험)", 3, ["zap"])
+        picks.append({"date": today, "code": p["code"], "name": p["name"], "market": p["market"], "price": e,
+                      "amt": p["amt"], "vr": p["vr"], "young": p["days"] < 250,
+                      "stop": _tick_down(e * (1 - STOP / 100)), "half": _tick_down(e * 1.15), "lu_next": _tick_down(e * 1.3),
+                      "open_max": _tick_down(e * 1.10), "cat": p.get("cat"), "disc": p.get("disc", []),
+                      "news": p.get("news", []), "themes": p.get("themes", [])})
+    S["picks"] = picks
+    S["pick"] = picks[0] if picks else None
+    if picks:
+        for pk in picks:
+            S["history"].insert(0, dict(pk))
+        S["history"] = S["history"][:80]
+        E.push(f"⚡ 내일 상한가 후보 {len(picks)}종목: " + ", ".join(x["name"] for x in picks),
+               " / ".join(f"{x['name']} 종가 {x['price']:,.0f}원·손절 {x['stop']:,}원" for x in picks) +
+               f" · 18:00까지 시간외로 사거나 내일 시초가 0~+10%일 때만 · 단타 금액의 1/{N_PICK}씩 · +15% 알림 오면 전량 매도 · 내일 15:20 전 정리 (고위험)", 3, ["zap"])
     else:
-        S["pick"] = None
         S["history"].insert(0, {"date": today, "none": True})
-        S["history"] = S["history"][:60]
+        S["history"] = S["history"][:80]
     # 3) 누적 성적
     done = [h for h in S["history"] if h.get("next")]
     if done:
@@ -222,4 +233,4 @@ def lu_run(force=False):
                       "avg_rule": round(sum(h["ret_rule"] for h in done) / len(done), 1),
                       "win": sum(1 for h in done if h["ret_rule"] > 0)}
     E.jsave(path, S)
-    print("[단타]", S["pick"]["name"] if S.get("pick") else "후보 없음", f"상한가 {len(cands)}개")
+    print("[단타]", [x["name"] for x in S.get("picks", [])] or "후보 없음", f"상한가 {len(cands)}개")
