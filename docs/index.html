@@ -126,6 +126,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 .mk2{font-size:13px;color:var(--t2);margin:4px 0 8px 19px}.mk3{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--t3);margin-left:19px}.mk3 b{color:var(--t1);font-weight:600}
 .linkb{background:none;border:none;color:var(--t3);font-size:12.5px;text-decoration:underline}
 .mkline{display:flex;align-items:center;gap:6px;margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px;font-size:13.5px;cursor:pointer}.mkline .mut{font-size:12.5px}
+.pk{margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 13px}.pk .ph{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--t3);margin-bottom:6px}.pk .pr{display:grid;grid-template-columns:62px 1fr 1fr 1fr;gap:4px;align-items:end;padding:8px 0;border-top:1px solid var(--line)}.pk .pr>b{font-size:14px}.pk .pr span{font-size:11px;color:var(--t3);display:block}.pk .pr i{font-style:normal;font-size:14px;font-weight:600}.pk .pn{grid-column:1/-1;font-size:12px;color:var(--t2);margin-top:2px}
 .sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.sum>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px}.sum span{display:block;font-size:12px;color:var(--t3)}.sum b{display:block;font-size:17px;margin:2px 0}.sum em{font-style:normal;font-size:11.5px;color:var(--t3)}
 .tb{display:flex;gap:6px;margin-top:8px}.tb button{flex:1;border-radius:10px;padding:8px 0;font-size:13.5px;font-weight:700;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff}
 .tb .buyb,.ab .buyb{background:var(--gold);color:#1a1a1a;border-color:var(--gold)}
@@ -144,6 +145,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
   <div class="todo" id="todo"></div>
   <div class="mkline" id="mkline" onclick="goTab('mkt')"></div>
   <div class="sum" id="homesum"></div>
+  <div class="pk" id="pockets"></div>
   <h2>📌 내 보유 <small id="slotinfo"></small></h2>
   <div class="hl" id="pos"></div>
   <div style="display:none"><div id="luhold"></div><div id="lucard"></div><div id="luh"></div><div id="mkcard"></div><div id="more"></div><button id="morebtn"></button><div id="qhold"></div><div id="qholdh"></div><div id="uscard"></div><div id="ush"></div></div>
@@ -330,7 +332,7 @@ function onboard(){if(ls('onb',false)||$('#sheet').classList.contains('on'))retu
  <div class="ab"><a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank"><button>아이폰용 ntfy</button></a><a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank"><button>안드로이드용 ntfy</button></a><button onclick="navigator.clipboard&&navigator.clipboard.writeText(NTFY);toast2('채널 이름을 복사했어요')">채널 이름 복사</button></div>
  <label class="fl">③ 홈 화면에 추가</label><div class="mut" style="font-size:13px;line-height:1.6">아이폰: 사파리 공유 버튼 → 홈 화면에 추가<br>안드로이드: 크롬 ⋮ → 홈 화면에 추가</div></div>
  <button class="bigbtn" onclick="obDone()">시작하기</button>`;$('#sheet').classList.add('on')}
-function obDone(){const n=id=>+(($('#'+id).value||'0').replace(/[^0-9.]/g,''))||0,u=U();u.kr=n('o_kr');u.lu=n('o_lu');lsSet('ucfg',u);lsSet('onb',true);closeSheet();draw()}
+function obDone(){const n=id=>+(($('#'+id).value||'0').replace(/[^0-9.]/g,''))||0,u=U();u.kr=n('o_kr');u.lu=n('o_lu');u.pts=Date.now();lsSet('ucfg',u);lsSet('onb',true);closeSheet();draw()}
 const MKL={attack:['var(--green)','🟢','공격'],normal:['var(--yellow)','🟡','보통'],defend:['var(--red)','🔴','방어']};
 function spark(vals,color,h=34,ref){const v=vals.filter(x=>x!=null);if(v.length<2)return '';const mn=Math.min(...v,ref??Infinity),mx=Math.max(...v,ref??-Infinity),W=300,
  y=x=>h-2-(x-mn)/((mx-mn)||1)*(h-4),pts=vals.map((x,i)=>x==null?'':`${(i/(vals.length-1)*W).toFixed(1)},${y(x).toFixed(1)}`).filter(Boolean).join(' ');
@@ -363,7 +365,7 @@ function luReject(code){const P=luPicks().find(x=>x.code===code)||luPicks()[0];i
  const D=doneGet();D['단타'+P.name+' (선택)']=true;lsSet('done-'+todayKey(),D);draw();toast2(`${P.name} 단타 후보는 건너뛰어요`)}
 function luTick(v){const t=v<2000?1:v<5000?5:v<20000?10:v<50000?50:v<200000?100:v<500000?500:1000;return Math.floor(v/t)*t}
 function openLUHoldEdit(code){const P=luPicks().find(x=>x.code===code)||(!code&&luPicks()[0]),h=luholds().find(x=>x.code===code)||{};const nm=h.name||(P&&P.name);if(!nm)return;
- const c=h.code||(P&&P.code),pr=h.price||(P&&P.price)||0,q=h.qty!=null?h.qty:Math.floor((U().lu||0)/LU_N/(pr||1));
+ const c=h.code||(P&&P.code),pr=h.price||(P&&P.price)||0,q=h.qty!=null?h.qty:Math.floor(PER('lu')/(pr||1));
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">⚡ ${nm} · 단타 보유</b><button class="back" onclick="closeSheet()">닫기</button></div>
  <p class="mut" style="font-size:13px;margin:8px 0 0">실제로 산 가격과 수량을 넣으면 손절가(−${LU_STOP}%)·+15% 익절가를 내 값으로 계산하고 홈에서 지켜봐요. 단타 금액의 절반(${man((U().lu||0)/LU_N)} 원)씩 최대 ${LU_N}종목.</p>
  <label class="fl">매수가 (원)</label><input class="fi" id="l_p" inputmode="numeric" value="${Math.round(pr)}">
@@ -421,7 +423,7 @@ function saveSell(kind,code,buy,qty,nm){const pr=+$('#s_p').value.replace(/[^0-9
  if(kind==='swing'){const H=hold(),h=H[code]||{price:buy,qty};if(q>=qty){h.sold={price:pr,date:td}}else{h.qty=qty-q;h.price=buy}H[code]=h;lsSet('hold',H)}
  if(kind==='long'){const Q=qhold();if(q>=qty||!qty)delete Q[code];else Q[code].qty=qty-q;lsSet('qhold',Q)}
  closeSheet();draw();toast2(`판매 기록했어요 · ${sw(Math.round((pr-buy)*Math.min(q,qty||q)-pr*Math.min(q,qty||q)*0.002))}`)}
-function logTrade(t){t.pnl=Math.round((t.sell-t.buy)*t.qty-t.sell*t.qty*0.002);const L=ls('mytrades',[]);L.unshift(t);lsSet('mytrades',L.slice(0,300))}
+function logTrade(t){t.ts=Date.now();t.pnl=Math.round((t.sell-t.buy)*t.qty-t.sell*t.qty*0.002);const L=ls('mytrades',[]);L.unshift(t);lsSet('mytrades',L.slice(0,300))}
 function drawMyTrades(){const el=$('#mytrades');if(!el)return;const L=ls('mytrades',[]),m=new Date(Date.now()+9*3600e3).toISOString().slice(0,7).replace('-',''),KN={swing:'스윙',lu:'단타',long:'장기'};
  const mon=L.filter(t=>t.out.startsWith(m)),ms=mon.reduce((a,t)=>a+t.pnl,0),all=L.reduce((a,t)=>a+t.pnl,0),w=L.filter(t=>t.pnl>0).length;
  el.innerHTML=L.length?`<div class="kv" style="margin-top:0"><div><span>이번 달 실현 손익</span><b class="${ms>=0?'up':'dn'}">${sw(ms)}</b></div><div><span>전체 ${L.length}번 · 이긴 ${w}번</span><b class="${all>=0?'up':'dn'}">${sw(all)}</b></div></div>`+
@@ -439,7 +441,7 @@ function drawLU(){const el=$('#lucard2'),u=U();{const hd=$('#luhead'),dt=LU&&LU.
  
  if(!LU||!LU.date){el.innerHTML='<div class="slotline">평일 15:32 이후 후보가 나와요.</div>';return}
  const PS=luPicks(),st=LU.stats,today=ymd(kst());let h='';
- PS.forEach((P,k)=>{const q=u.lu?Math.floor(u.lu/LU_N/P.price):0,isToday=P.date===today,mine=luholds().find(x=>x.code===P.code);
+ PS.forEach((P,k)=>{const q=u.lu?Math.floor(PER('lu')/P.price):0,isToday=P.date===today,mine=luholds().find(x=>x.code===P.code);
   h+=`<div class="hr"><div class="a"><span class="nm">${PS.length>1?(k+1)+'. ':''}${P.name}<small>${P.market==='KOSDAQ'?'코스닥':'코스피'} · 거래대금 ${num(P.amt)}억</small></span><span style="text-align:right"><span class="pc">${num(P.price)}</span><div class="mut" style="font-size:12px">${dd(P.date)} 상한가 종가</div></span></div>
   <div class="b"><span>손절 <b style="color:var(--dn)">${num(P.stop)}</b></span><span>+15% 익절 <b style="color:var(--up)">${num(P.half)}</b></span><span>상한가 ${num(P.lu_next)}</span></div>
   <div style="font-size:12.5px;margin-top:8px;line-height:1.6;color:var(--t2)">${isToday?`① 16:00까지 <b style="color:var(--t1)">시간외 종가</b>(18:00까지 시간외 단일가) 또는 ② 내일 시초가가 <b style="color:var(--t1)">${num(P.price)}~${num(P.open_max)}원</b>일 때만${q?` · <b style="color:var(--t1)">${q}주</b> (${man(q*P.price)} 원)`:' · ⚙에서 단타 금액을 넣으면 수량을 계산해요'}`:`정리하는 날: +15% 알림이면 전량, 아니면 <b style="color:var(--t1)">15:20 전 전량 매도</b>`}</div>${catHtml(P)}
@@ -560,7 +562,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261207191246';
+const VERSION='20261207202031';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -634,10 +636,16 @@ function ls(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}ca
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function U(){const u=Object.assign({},UDEF,ls('ucfg',{}));u.us=0;if(!u.start){u.start=new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,'');lsSet('ucfg',u)}return u}
 function hold(){return ls('hold',{})}
+function pocket(kind){const u=U(),base=kind==='lu'?(u.lu||0):(u.kr||0),pts=u.pts||0;
+ const real=pts?ls('mytrades',[]).filter(t=>t.kind===kind&&(t.ts||0)>=pts).reduce((a,t)=>a+(t.pnl||0),0):0,total=base+real;
+ const H=(typeof myHoldings==='function'&&typeof ST!=='undefined'&&ST)?myHoldings().filter(h=>h.kind===kind):[],inuse=H.reduce((a,h)=>a+(h.qty?h.price*h.qty:0),0);
+ const slots=kind==='lu'?LU_N:((typeof ST!=='undefined'&&ST&&ST.settings&&ST.settings.slots)||5);
+ return {base,real,total,inuse,cash:total-inuse,n:H.length,slots,per:total/slots}}
+function PER(kind){return pocket(kind).per}
 function setHold(code,v){const H=hold();if(v==null)delete H[code];else H[code]=v;lsSet('hold',H)}
 const man=v=>(v/1e4).toLocaleString('ko-KR',{maximumFractionDigits:0})+'만';
 function mySold(code){const h=hold()[code];return h&&h.sold}
-function myPos(p){const u=U(),s=ST.settings||{slots:5},h=hold()[p.code]||{},per=u.kr/(s.slots||5);
+function myPos(p){const u=U(),s=ST.settings||{slots:5},h=hold()[p.code]||{},per=PER('swing');
  const entry=h.price||p.entry,qty=h.qty!=null?h.qty:Math.floor(per/entry),cur=p.price||p.entry;
  return {...p,myEntry:entry,myQty:qty,mine:!!h.price,skip:!!h.skip,myStop:Math.round(entry*(1-(s.stop_pct||5)/100)),myTgt:Math.round(entry*(1+(s.target_pct||20)/100)),myPct:(cur/entry-1)*100,cur}}
 function monthReal(){const L=ls('mytrades',[]);if(L.length){const m=new Date(Date.now()+9*3600e3).toISOString().slice(0,7).replace('-','');return L.filter(t=>t.out.startsWith(m)).reduce((a,t)=>a+t.pnl,0)}return monthRealModel()}
@@ -661,7 +669,7 @@ function drawGoal(){const u=U(),k=krMoney(),us=usMoney(),lt=ltMoney(),assets=k.v
 function openSet(focus){const u=U();const f=(id,l,v,h)=>`<label class="fl">${l}</label><input class="fi" id="${id}" inputmode="numeric" value="${v.toLocaleString('ko-KR')}">${h?`<div class="mut" style="font-size:12px;margin-top:4px">${h}</div>`:''}`;
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">내 투자 설정</b><button class="back" onclick="closeSheet()">닫기</button></div>
  <div style="max-height:68vh;overflow:auto"><p class="mut" style="font-size:12.5px;margin:6px 0 0">이 폰에만 저장돼요. 다른 사람은 자기 금액을 넣으면 됩니다.</p>
- ${f('u_kr','🔵 스윙 투자금 (원)',u.kr,'5종목으로 나눠 사요. 종목당 '+man(u.kr/5)+' 원')}
+ ${f('u_kr','🔵 스윙 투자금 (원)',u.kr,'지금 주머니 총액(원금+실현손익)으로 넣으면 그 기준으로 다시 시작해요')}
  ${f('u_lt','장기 ETF 매달 적립 (원) — 안 하면 0',u.lt)}
  ${f('u_lu','⚡ 상한가 단타 금액 (원) — 안 하면 0',u.lu,'잃어도 괜찮은 돈만. 하루~이틀 안에 정리')}
  ${f('u_goal','목표: 매달 받고 싶은 수익 (원)',u.goal)}
@@ -674,8 +682,8 @@ async function shareApp(){const t=`📈 딱알림 — 알림 올 때만 하면 �
  try{if(navigator.share){await navigator.share({title:'딱알림',text:t});return}}catch(e){return}
  try{await navigator.clipboard.writeText(t);alert('추천 문구를 복사했어요. 카톡에 붙여 넣으세요.')}catch(e){prompt('아래 문구를 복사하세요',t)}}
 function saveSet(){const n=id=>+(($('#'+id).value||'0').replace(/[^0-9.]/g,''))||0;const u=U();
- Object.assign(u,{kr:n('u_kr'),us:0,lt:n('u_lt'),lu:n('u_lu'),goal:n('u_goal')||2000000,add:n('u_add'),rate:n('u_rate')||10});lsSet('ucfg',u);closeSheet();draw()}
-function openHoldEdit(code){const p=(ST.positions||[]).find(x=>x.code===code),c=p||(ST.picks||[]).find(x=>x.code===code);if(!c)return;const m=p?myPos(p):{myEntry:c.price,myQty:Math.floor(U().kr/5/c.price)},h=hold()[code]||{};
+ Object.assign(u,{pts:Date.now(),kr:n('u_kr'),us:0,lt:n('u_lt'),lu:n('u_lu'),goal:n('u_goal')||2000000,add:n('u_add'),rate:n('u_rate')||10});lsSet('ucfg',u);closeSheet();draw()}
+function openHoldEdit(code){const p=(ST.positions||[]).find(x=>x.code===code),c=p||(ST.picks||[]).find(x=>x.code===code);if(!c)return;const m=p?myPos(p):{myEntry:c.price,myQty:Math.floor(PER('swing')/c.price)},h=hold()[code]||{};
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">${c.name} · 실제로 산 값</b><button class="back" onclick="closeSheet()">닫기</button></div>
  <p class="mut" style="font-size:13px;margin:8px 0 0">카카오에서 실제 체결된 가격과 수량을 넣으면 손절가·목표가·수익률이 내 값으로 바뀌어요.</p>
  <label class="fl">매수가 (원)</label><input class="fi" id="h_p" inputmode="numeric" value="${Math.round(h.price||m.myEntry)}">
@@ -723,14 +731,14 @@ function closedTodo(){const T=[],nd=nextMkt(),lab=`${nd.getUTCMonth()+1}/${nd.ge
 function todoList(){const T=[],k=todayKey(),s=ST.settings||{};
  (ST.alerts||[]).filter(a=>a.t.startsWith(k)&&(a.k==='buy'||a.k==='sell')).forEach(a=>{const m=a.m.split(' — '),buy=a.k==='buy';
   const nm=m[0].replace(/^[^:]+:\s*/,''),pp=[...(ST.positions||[]),...(ST.picks||[])].find(x=>x.name===nm),code=pp?pp.code:'';
-  const per=U().kr/((ST.settings||{}).slots||5),px=pp?(pp.entry||pp.price):0;
+  const per=PER('swing'),px=pp?(pp.entry||pp.price):0;
   const HN=new Set(myHoldings().filter(h=>h.kind==='swing').map(h=>h.name));if(!buy&&!HN.has(nm))return;if(buy&&code&&(hold()[code]||{}).skip)return;
   T.push({v:buy?'사기':'팔기',c:buy?'':'sell',t:nm,code:buy?code:'',s:buy?(px?`${num(px)}원 근처 · 약 ${Math.floor(per/px)}주 (${man(per)} 원) · 사면 구매, 안 사면 거절`:(m[1]||'')):(m[1]||'')})});
  {const HC=heldCodes();(ST.positions||[]).forEach(p=>{if(p.level==='warn'&&HC.has(p.code))T.push({v:'주의',c:'up',t:p.name,s:p.status})})}
  if(US&&U().us)(US.alerts||[]).filter(a=>a.t.startsWith(k)&&!/바꿀 종목 없음/.test(a.m)).forEach(a=>{const sell=/매도/.test(a.m.slice(0,6));
   T.push({v:sell?'미국 팔기':'미국 주문',c:sell?'sell':'us',t:sell?a.m.replace(/^🔴 매도:\s*/,'').split(' → ')[0]:'오늘 밤 예약 주문',s:sell?'오늘 밤 매도 예약':a.m.replace(/^.*?—\s*/,'').replace(/ · 오늘 밤 예약 주문.*$/,'').replace(/ — 종목당.*$/,'').replace(/종목당 약 \d+만 원/,'')+` — 종목당 ${man(U().us/5)} 원`})});
  if(U().lu){const td=ymd(kst()),HL=luholds();
-  luPicks().forEach(P=>{const q=Math.floor(U().lu/LU_N/P.price);if(P.date===td&&!HL.find(x=>x.code===P.code)&&!luRejected(P)&&HL.length<LU_N)T.push({v:'단타',c:'up',t:P.name+' (선택)',luc:P.code,s:`18:00까지 시간외 ${num(P.price)}원 × ${q}주 · 손절 ${num(P.stop)}원`})});
+  luPicks().forEach(P=>{const q=Math.floor(PER('lu')/P.price);if(P.date===td&&!HL.find(x=>x.code===P.code)&&!luRejected(P)&&HL.length<LU_N)T.push({v:'단타',c:'up',t:P.name+' (선택)',luc:P.code,s:`18:00까지 시간외 ${num(P.price)}원 × ${q}주 · 손절 ${num(P.stop)}원`})});
   HL.filter(h=>h.date!==td).forEach(h=>T.push({v:'단타 정리',c:'sell',t:h.name+' '+h.qty+'주',lu:h.code,s:`+15%(${num(h.half)}원) 알림 오면 전량 · 아니면 15:20 전 전부 매도 · 판매 후 눌러서 기록`}))}
  Object.keys(qhold()).forEach(c=>{const r=qStatus(c);if(r&&(r.lv==='sell'||r.lv==='take'))T.push({v:r.lv==='sell'?'팔기':'일부 팔기',c:'sell',t:r.d.name+' (장기)',s:r.S.filter(x=>x[0]===r.lv)[0][1]})});
  if(U().lt&&LG&&LG.plan&&LG.plan.length&&LG.account&&(LG.account.months||[]).slice(-1)[0]===new Date(Date.now()+9*3600e3).toISOString().slice(0,7).replace('-','')&&new Date(Date.now()+9*3600e3).getUTCDate()<=5)
@@ -755,7 +763,7 @@ function drawHome(){
   <div onclick="openSet('u_lt')"><span>장기 적립 ✎</span><b>${lm&&lm.value?man(lm.value):u.lt?'-':'-'}</b><em>${lm&&lm.principal?sg((lm.value/lm.principal-1)*100):u.lt?'매달 '+man(u.lt):'안 함'}</em></div>`;
  $('#lights').innerHTML=[['kospi','코스피'],['kosdaq','코스닥']].map(([k,nm])=>{const m=(ST.market||{})[k]||{},L=LIGHT[m.light]||LIGHT.yellow;
   return `<span><i style="background:${L[0]}"></i>${nm} ${m.chg!=null?sg(m.chg,2):''} <b style="color:${L[0]};font-weight:700">${L[1]}</b></span>`}).join('');
- $('#modelinfo').textContent=`🤖 앱 추천 보유 ${P.length}/${s.slots}칸 · 종목당 ${man(u.kr/s.slots)} 원 기준 · 앱이 규칙대로 사고판 기록(참고용)`;
+ $('#modelinfo').textContent=`🤖 앱 추천 보유 ${P.length}/${s.slots}칸 · 종목당 ${man(PER('swing'))} 원 기준 · 앱이 규칙대로 사고판 기록(참고용)`;
  let html=P.map(myPos).map(p=>{const lo=p.myStop,hi=p.myTgt,cur=p.cur,x=Math.max(0,Math.min(100,(cur-lo)/(hi-lo)*100)),e=(p.myEntry-lo)/(hi-lo)*100;
   const tg=p.skip?['warn','거절함']:mySold(p.code)?['','판매함']:p.mine?['ok','📌 내가 삼']:cur<=lo*1.02?['sell','손절 임박']:cur>=hi*0.95?['ok','목표 임박']:null;
   return `<div class="hr ${p.skip?'skip':''}" onclick="this.classList.toggle('open')"><div class="a"><span class="nm">${p.name}${tg?`<span class="tag ${tg[0]}">${tg[1]}</span>`:''}<small>${p.myQty}주</small></span><span style="text-align:right"><span class="pc">${sg(p.myPct)}</span><div class="mut" style="font-size:12px">지금 ${num(cur)}</div></span></div>
@@ -768,15 +776,32 @@ function drawHome(){
  if(free>0)html+=`<div class="slotline">${P.length?'':'앱 추천 보유 없음 · '}빈 자리 ${free}개 · 평일 14:20 이후 조건 맞는 종목이 나오면 알려드려요</div>`;
  $('#modelpos').innerHTML=html;
  const MH=myHoldings(),cnt=k=>MH.filter(h=>h.kind===k).length;
- $('#slotinfo').textContent=`스윙 ${cnt('swing')}/${s.slots} · 단타 ${cnt('lu')}/1 · 장기 ${cnt('long')}`;
+ $('#slotinfo').textContent=`스윙 ${cnt('swing')}/${s.slots} · 단타 ${cnt('lu')}/${LU_N} · 장기 ${cnt('long')}`;
  $('#pos').innerHTML=MH.length?MH.map(h=>{const warn=h.cur&&h.stop&&h.cur<=h.stop*1.02?['sell','손절 임박']:h.cur&&h.tgt&&h.cur>=h.tgt*0.95?['ok',h.kind==='lu'?'익절 임박':'목표 임박']:h.lv==='sell'?['sell','매도 신호']:h.lv==='take'?['ok','일부 익절']:null;
   return holdRow(h).replace('</span><small>',`</span>${warn?`<span class="tag ${warn[0]}">${warn[1]}</span>`:''}<small>`)}).join('')
   :`<div class="slotline">아직 보유 종목이 없어요. 매수 알림이 오면 위 <b style="color:var(--t1)">오늘 할 일</b>에서 <b style="color:var(--t1)">구매</b>를 누르세요.</div>`;
  const tv=MH.reduce((a,h)=>a+(h.cur&&h.qty?(h.cur-h.price)*h.qty:0),0),inv=MH.reduce((a,h)=>a+(h.qty?h.price*h.qty:0),0),mr=monthReal();
  $('#homesum').innerHTML=`<div><span>보유 평가 손익</span><b class="${tv>=0?'up':'dn'}">${MH.length?sw(Math.round(tv)):'-'}</b><em>${inv?'투자 '+man(inv)+' 원':''}</em></div><div onclick="goTab('mkt')"><span>이번 달 실현 손익</span><b class="${mr>=0?'up':'dn'}">${sw(Math.round(mr))}</b><em>목표 ${man(U().goal)} 원</em></div>`;
+ drawPockets();
  const A=ST.alerts||[];$('#alerts').innerHTML=A.length?A.slice(0,5).map(a=>`<div class="al"><div class="t">${a.t}</div><div>${a.m}</div></div>`).join(''):'<div class="al mut">아직 알림이 없습니다.</div>';
 }
 function toggleK(el){const k=el.closest('.card').querySelector('.kv');k.style.display=k.style.display==='none'?'grid':'none'}
+function drawPockets(){const el=$('#pockets');if(!el)return;const u=U();
+ const row=(k,nm)=>{const P=pocket(k),low=P.cash<P.per*0.9,full=P.n>=P.slots;
+  const note=full?`${P.slots}칸 다 참 · 판매하면 현금이 이 주머니로 돌아와요`:low?`현금이 1종목(${man(P.per)}원)보다 적어요 → 새 ${k==='lu'?'후보':'신호'}는 <b>거절</b>`:`다음 1종목 <b>${man(Math.min(P.per,P.cash))}원</b>까지 · 남은 칸 ${P.slots-P.n}개`;
+  return `<div class="pr"><b>${nm}<span>${P.n}/${P.slots}칸</span></b><div><span>주머니 총액</span><i>${man(P.total)}</i></div><div><span>보유 중</span><i>${man(P.inuse)}</i></div><div><span>남은 현금</span><i class="${P.cash<0?'dn':''}">${man(P.cash)}</i></div><div class="pn">${note}${P.real?` · 시작 후 실현 <b class="${P.real>=0?'up':'dn'}">${sw(Math.round(P.real))}</b>`:''}</div></div>`};
+ const ks=[u.kr?['swing','🔵 스윙']:null,u.lu?['lu','⚡ 단타']:null].filter(Boolean);
+ if(!ks.length){el.innerHTML='';return}
+ const cash=ks.reduce((a,[k])=>a+pocket(k).cash,0);
+ el.innerHTML=`<div class="ph"><span>💰 내 주머니 · 섞지 않기</span><button class="linkb" onclick="openPocket()">현금 맞추기 ✎</button></div>${ks.map(([k,n])=>row(k,n)).join('')}<div class="pn mut" style="font-size:12px;padding-top:6px;border-top:1px solid var(--line)">남은 현금 합계 <b style="color:var(--t1)">${won(Math.round(cash))}</b> · 카카오 주문가능금액과 다르면 '현금 맞추기'</div>`}
+function openPocket(){const u=U(),S=pocket('swing'),L=pocket('lu');
+ const f=(id,nm,P,on)=>on?`<div class="card" style="margin-top:10px"><b>${nm}</b><div class="mut" style="font-size:12.5px;margin:4px 0">보유 중 ${won(Math.round(P.inuse))} (홈에 입력한 종목 매수금액 합계)</div><label class="fl">이 주머니의 남은 현금 (원)</label><input class="fi" id="${id}" inputmode="numeric" value="${Math.max(0,Math.round(P.cash)).toLocaleString('ko-KR')}"></div>`:'';
+ $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">💰 주머니 현금 맞추기</b><button class="back" onclick="closeSheet()">닫기</button></div>
+ <p class="mut" style="font-size:13px;margin:8px 0 0">카카오 주문가능금액을 스윙·단타 몫으로 나눠 넣어 주세요. 보유 중 금액 + 남은 현금 = 주머니 총액이 되고, 이후 판매 손익은 자동으로 그 주머니에 더해져요.</p>
+ ${f('pk_s','🔵 스윙',S,!!u.kr)}${f('pk_l','⚡ 단타',L,!!u.lu)}
+ <button class="bigbtn" onclick="savePocket()">저장</button>`;$('#sheet').classList.add('on')}
+function savePocket(){const n=id=>{const e=$('#'+id);return e?+((e.value||'0').replace(/[^0-9.]/g,''))||0:null},u=U(),S=pocket('swing'),L=pocket('lu'),a=n('pk_s'),b=n('pk_l');
+ if(a!=null)u.kr=Math.round(S.inuse+a);if(b!=null)u.lu=Math.round(L.inuse+b);u.pts=Date.now();lsSet('ucfg',u);closeSheet();draw();toast2('주머니를 맞췄어요')}
 function heldCodes(){const S=new Set();myHoldings().forEach(h=>h.code&&S.add(h.code));return S}
 function drawPicks(){if(!ST)return;const mw=$('#modelwrap');if(seg==='model'){mw.style.display='';$('#picks').innerHTML='';$('#scaninfo').textContent='앱이 규칙대로 사고파는 스윙 5칸이에요. 내가 실제로 산 종목은 홈 화면에서 관리돼요.';return}mw.style.display='none';
  const HC=heldCodes(),L=(ST[seg]||[]).filter(c=>seg==='rejected'||!HC.has(c.code));
