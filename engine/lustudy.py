@@ -33,7 +33,107 @@ def exit_ret(e, n, n2, rule):
     return c / e - 1
 
 
+def split_ret(e, n, n2, a, b, st, be=False):
+    """절반은 a% 익절, 나머지 절반은 b% 익절(없으면 종가). 손절 st%는 공통.
+    be=True: 첫 익절 뒤 나머지는 본전(매수가)에서 정리 — 같은 날 순서를 몰라 저가가 매수가 이하면 본전으로 계산"""
+    o, h, l, c = n["o"], n["h"], n["l"], n["c"]
+    dn = e * (1 - st / 100)
+    if o <= dn:
+        return o / e - 1
+    if o >= e * (1 + a / 100):                    # 시초가부터 첫 익절선 위
+        r1 = o / e - 1
+        if b and h >= e * (1 + b / 100):
+            r2 = max(o / e - 1, b / 100)
+        elif be and l <= e:
+            r2 = 0.0
+        else:
+            r2 = c / e - 1
+        return (r1 + r2) / 2
+    if l <= dn:                                    # 보수적: 손절 먼저
+        return -st / 100
+    if h < e * (1 + a / 100):
+        return c / e - 1
+    r1 = a / 100
+    if b and h >= e * (1 + b / 100):
+        r2 = b / 100
+    elif be and l <= e:
+        r2 = 0.0
+    else:
+        r2 = c / e - 1
+    return (r1 + r2) / 2
+
+
+def split_main():
+    """LS_MODE=split: 분할 익절 비교 (현재 선정 조건, 손절 −7%)"""
+    t0 = time.time()
+    uni = E.get_universe(40)
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(lambda u: F.load(u[0]), uni))
+    ev = []
+    for u, r in zip(uni, res):
+        if not r or len(r[0]) < 60:
+            continue
+        cs = r[0]
+        for i in range(250, len(cs) - 2):
+            p, x = cs[i - 1]["c"], cs[i]
+            if p <= 0 or x["c"] / p - 1 < 0.295 or x["c"] < x["h"] * 0.999:
+                continue
+            amt = x["c"] * x["v"] / 1e8
+            hi = max(y["h"] for y in cs[i - 250:i])
+            if amt < 50 or x["c"] <= hi:
+                continue
+            ev.append({"code": u[0], "d": x["d"], "e": x["c"], "amt": amt, "n": cs[i + 1], "n2": cs[i + 2]})
+    need = sorted({e["code"] for e in ev})
+    with ThreadPoolExecutor(6) as ex:
+        D = dict(zip(need, ex.map(lambda c: E.get_disc(c, "20191001", max_pages=15), need)))
+    from datetime import datetime, timedelta
+    ev2 = []
+    for e in ev:
+        ds = D.get(e["code"])
+        if ds is None:
+            continue
+        lim = (datetime.strptime(e["d"], "%Y%m%d") - timedelta(days=90)).strftime("%Y%m%d")
+        if not any(any(w in t for w in E.BAD_WORDS) and "무상" not in t for d, t in ds if lim <= d <= e["d"]):
+            ev2.append(e)
+    print(f"[분할익절] 대상 {len(ev2)}건 · {time.time()-t0:.0f}초")
+    R = {
+        "현재: 15% 전량": lambda e: exit_ret(e["e"], e["n"], e["n2"], (15, 7, False)),
+        "15% 절반 + 29% 절반(못 가면 종가)": lambda e: split_ret(e["e"], e["n"], e["n2"], 15, 29, 7),
+        "15% 절반 + 20% 절반": lambda e: split_ret(e["e"], e["n"], e["n2"], 15, 20, 7),
+        "15% 절반 + 나머지 종가": lambda e: split_ret(e["e"], e["n"], e["n2"], 15, None, 7),
+        "15% 절반 + 29% 절반(본전 보호)": lambda e: split_ret(e["e"], e["n"], e["n2"], 15, 29, 7, be=True),
+        "10% 절반 + 20% 절반": lambda e: split_ret(e["e"], e["n"], e["n2"], 10, 20, 7),
+        "29% 전량(상한가만)": lambda e: exit_ret(e["e"], e["n"], e["n2"], (29, 7, False)),
+    }
+    by_day = {}
+    for e in ev2:
+        by_day.setdefault(e["d"], []).append(e)
+    days = sorted(by_day)
+    out = []
+    for rn, f in R.items():
+        eq, peak, mdd, rets, yearly = 1.0, 1.0, 0.0, [], {}
+        for d in days:
+            c = sorted(by_day[d], key=lambda e: -e["amt"])[:2]
+            rs = [f(e) - COST for e in c]
+            rets += rs
+            day_r = sum(rs) / 2
+            eq *= 1 + day_r
+            peak = max(peak, eq)
+            mdd = min(mdd, eq / peak - 1)
+            yearly[d[:4]] = yearly.get(d[:4], 1.0) * (1 + day_r)
+        win = sum(1 for r in rets if r > 0) / len(rets)
+        hit29 = sum(1 for e in ev2 if e["n"]["h"] >= e["e"] * 1.29)
+        out.append({"rule": rn, "n": len(rets), "win": round(win * 100, 1), "avg": round(sum(rets) / len(rets) * 100, 2),
+                    "mdd": round(mdd * 100, 1), "yearly": {k: round((v - 1) * 100, 1) for k, v in yearly.items()}})
+        print(f"[SP] {rn:<26} {len(rets):>4}회 승률 {win*100:>5.1f}% 평균 {sum(rets)/len(rets)*100:>5.2f}% 낙폭 {mdd*100:>6.1f}% 연도별 {out[-1]['yearly']}")
+    h15 = sum(1 for e in ev2 if e["n"]["h"] >= e["e"] * 1.15)
+    print(f"[SP] 다음날 +15% 닿은 비율 {h15/len(ev2)*100:.1f}% · +29% 닿은 비율 {hit29/len(ev2)*100:.1f}% (전체 {len(ev2)}건)")
+    E.jsave(os.path.join(E.DOCS_DATA, "lusplit.json"), {"rows": out, "hit15": round(h15/len(ev2)*100, 1), "hit29": round(hit29/len(ev2)*100, 1)})
+
+
 def main():
+    if os.environ.get("LS_MODE") == "split":
+        return split_main()
     t0 = time.time()
     uni = E.get_universe(40)
     with ThreadPoolExecutor(8) as ex:
