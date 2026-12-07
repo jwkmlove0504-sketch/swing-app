@@ -1,0 +1,134 @@
+# -*- coding: utf-8 -*-
+"""
+⚡ 단타 극대화 연구 (2020~2026)
+ 상한가 마감 종목을 종가(시간외 종가)에 사서 다음날 규칙대로 파는 전략의 선정 조건 × 매도 규칙 × 종목 수 비교
+ 같은 날 고점·저점 순서는 알 수 없어서, 손절과 익절이 같은 날 둘 다 닿으면 '손절 먼저'로 보수적으로 계산
+ 결과: docs/data/lustudy.json
+"""
+import json, os, sys, time
+from concurrent.futures import ThreadPoolExecutor
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import engine as E
+import factors as F
+
+COST = 0.003
+
+
+def exit_ret(e, n, n2, rule):
+    """e: 매수가, n: 다음날 봉, n2: 그다음날 봉, rule: (익절%, 손절%, 상한가 홀딩)"""
+    tg, st, hold = rule
+    o, h, l, c = n["o"], n["h"], n["l"], n["c"]
+    up, dn = e * (1 + tg / 100) if tg else None, e * (1 - st / 100)
+    if o <= dn:
+        return o / e - 1
+    if up and o >= up:
+        return o / e - 1
+    hit_dn, hit_up = l <= dn, bool(up and h >= up)
+    if hit_dn:
+        return -st / 100
+    if hold and c >= e * 1.295 and n2:        # 상한가 마감이면 다음날 시초가 매도
+        return n2["o"] / e - 1
+    if hit_up:
+        return tg / 100
+    return c / e - 1
+
+
+def main():
+    t0 = time.time()
+    uni = E.get_universe(40)
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(lambda u: F.load(u[0]), uni))
+    ev = []
+    for u, r in zip(uni, res):
+        if not r or len(r[0]) < 60:
+            continue
+        cs = r[0]
+        for i in range(21, len(cs) - 2):
+            p, x = cs[i - 1]["c"], cs[i]
+            if p <= 0 or x["c"] / p - 1 < 0.295 or x["c"] < x["h"] * 0.999:
+                continue
+            amt = x["c"] * x["v"] / 1e8
+            hi = max(y["h"] for y in cs[max(0, i - 250):i])
+            vma = sum(y["v"] for y in cs[i - 20:i]) / 20 or 1
+            prev_lu = cs[i - 1]["c"] / cs[i - 2]["c"] - 1 >= 0.295 if i >= 2 else False
+            ev.append({"code": u[0], "name": u[1], "d": x["d"], "e": x["c"], "amt": amt, "days": i,
+                       "nh": x["c"] > hi and i >= 250, "nh_any": x["c"] > hi, "vr": x["v"] / vma, "prev_lu": prev_lu,
+                       "n": cs[i + 1], "n2": cs[i + 2] if i + 2 < len(cs) else None})
+    print(f"[단타연구] 상한가 마감 {len(ev)}건 · {time.time()-t0:.0f}초")
+    # 악재 공시 (신고가 후보 위주로만 조회)
+    need = sorted({e["code"] for e in ev if e["nh_any"] and e["amt"] >= 30})
+    with ThreadPoolExecutor(6) as ex:
+        D = dict(zip(need, ex.map(lambda c: E.get_disc(c, "20191001", max_pages=15), need)))
+    for e in ev:
+        ds = D.get(e["code"])
+        if ds is None:
+            e["bad"] = None
+            continue
+        from datetime import datetime, timedelta
+        lim = (datetime.strptime(e["d"], "%Y%m%d") - timedelta(days=90)).strftime("%Y%m%d")
+        e["bad"] = any(any(w in t for w in E.BAD_WORDS) and "무상" not in t for d, t in ds if lim <= d <= e["d"])
+    print(f"[단타연구] 공시 조회 {len(need)}종목 · {time.time()-t0:.0f}초")
+
+    SEL = {
+        "현재: 신고가(1년↑)+50억+악재X": lambda e: e["nh"] and e["amt"] >= 50 and e["bad"] is False,
+        "신고가+100억+악재X": lambda e: e["nh"] and e["amt"] >= 100 and e["bad"] is False,
+        "신고가+300억+악재X": lambda e: e["nh"] and e["amt"] >= 300 and e["bad"] is False,
+        "신고가(새내기 포함)+50억+악재X": lambda e: e["nh_any"] and e["amt"] >= 50 and e["bad"] is False,
+        "신고가+50억 (공시 무시)": lambda e: e["nh"] and e["amt"] >= 50,
+        "신고가+50억+악재X+첫 상한가": lambda e: e["nh"] and e["amt"] >= 50 and e["bad"] is False and not e["prev_lu"],
+        "신고가+50억+악재X+거래량10배↑": lambda e: e["nh"] and e["amt"] >= 50 and e["bad"] is False and e["vr"] >= 10,
+        "모든 상한가 50억↑": lambda e: e["amt"] >= 50,
+    }
+    RULES = {
+        "익절15 손절5": (15, 5, False), "익절10 손절5": (10, 5, False), "익절20 손절5": (20, 5, False),
+        "익절15 손절7": (15, 7, False), "익절15 손절3": (15, 3, False),
+        "익절 없음·종가 정리 손절5": (None, 5, False), "익절15 손절5 +상한가면 하루 더": (15, 5, True),
+        "익절 없음 손절5 +상한가면 하루 더": (None, 5, True),
+    }
+    days = sorted({e["d"] for e in ev})
+    by_day = {}
+    for e in ev:
+        by_day.setdefault(e["d"], []).append(e)
+    out = []
+    for sn, sf in SEL.items():
+        for rn, rule in RULES.items():
+            for N in (1, 2, 3):
+                eq, peak, mdd, rets, yearly = 1.0, 1.0, 0.0, [], {}
+                for d in days:
+                    c = sorted([e for e in by_day[d] if sf(e)], key=lambda e: -e["amt"])[:N]
+                    if not c:
+                        continue
+                    rs = [exit_ret(e["e"], e["n"], e["n2"], rule) - COST for e in c]
+                    rets += rs
+                    day_r = sum(rs) / N           # 단타 금액을 N등분 (못 채운 칸은 현금)
+                    eq *= 1 + day_r
+                    peak = max(peak, eq)
+                    mdd = min(mdd, eq / peak - 1)
+                    yearly[d[:4]] = yearly.get(d[:4], 1.0) * (1 + day_r)
+                if not rets:
+                    continue
+                win = sum(1 for r in rets if r > 0) / len(rets)
+                out.append({"sel": sn, "rule": rn, "N": N, "n": len(rets), "win": round(win * 100, 1),
+                            "avg": round(sum(rets) / len(rets) * 100, 2), "total": round((eq - 1) * 100, 1), "mdd": round(mdd * 100, 1),
+                            "yearly": {k: round((v - 1) * 100, 1) for k, v in yearly.items()}})
+    out.sort(key=lambda r: -r["total"])
+    base = [r for r in out if r["sel"].startswith("현재") and r["rule"] == "익절15 손절5" and r["N"] == 1]
+    print("[기준]", base)
+    print("\n=== 총수익 상위 25 (단타 금액 전체 기준, 복리)")
+    for r in out[:25]:
+        print(f"[LS] {r['sel']:<26} | {r['rule']:<22} | {r['N']}종목 | {r['n']:>4}회 승률 {r['win']:>5}% 평균 {r['avg']:>5}% 총 {r['total']:>9}% 낙폭 {r['mdd']:>6}% {r['yearly']}")
+    print("\n=== 현재 선정 조건: 규칙별 (1종목)")
+    for r in [r for r in out if r["sel"].startswith("현재") and r["N"] == 1]:
+        print(f"[LS1] {r['rule']:<22} {r['n']:>4}회 승률 {r['win']:>5}% 평균 {r['avg']:>5}% 총 {r['total']:>9}% 낙폭 {r['mdd']:>6}% {r['yearly']}")
+    print("\n=== 선정 조건별 (익절15 손절5, 1종목)")
+    for r in [r for r in out if r["rule"] == "익절15 손절5" and r["N"] == 1]:
+        print(f"[LS2] {r['sel']:<26} {r['n']:>4}회 승률 {r['win']:>5}% 평균 {r['avg']:>5}% 총 {r['total']:>9}% 낙폭 {r['mdd']:>6}% {r['yearly']}")
+    print("\n=== 종목 수 (현재 조건, 익절15 손절5)")
+    for r in [r for r in out if r["sel"].startswith("현재") and r["rule"] == "익절15 손절5"]:
+        print(f"[LS3] {r['N']}종목 {r['n']:>4}회 승률 {r['win']:>5}% 평균 {r['avg']:>5}% 총 {r['total']:>9}% 낙폭 {r['mdd']:>6}% {r['yearly']}")
+    E.jsave(os.path.join(E.DOCS_DATA, "lustudy.json"), {"made": E.now_kst().strftime("%Y-%m-%d %H:%M"), "rows": out[:300]})
+    print(f"끝 {time.time()-t0:.0f}초")
+
+
+if __name__ == "__main__":
+    main()
