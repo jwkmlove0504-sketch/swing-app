@@ -69,7 +69,11 @@ def main():
         e["bad"] = any(any(w in t for w in E.BAD_WORDS) and "무상" not in t for d, t in ds if lim <= d <= e["d"])
     print(f"[단타연구] 공시 조회 {len(need)}종목 · {time.time()-t0:.0f}초")
 
+    MODE2 = os.environ.get("LS_MODE") == "combo"
     SEL = {
+        "현재: 신고가(1년↑)+50억+악재X": lambda e: e["nh"] and e["amt"] >= 50 and e["bad"] is False,
+        "신고가(새내기 포함)+50억+악재X": lambda e: e["nh_any"] and e["amt"] >= 50 and e["bad"] is False,
+    } if MODE2 else {
         "현재: 신고가(1년↑)+50억+악재X": lambda e: e["nh"] and e["amt"] >= 50 and e["bad"] is False,
         "신고가+100억+악재X": lambda e: e["nh"] and e["amt"] >= 100 and e["bad"] is False,
         "신고가+300억+악재X": lambda e: e["nh"] and e["amt"] >= 300 and e["bad"] is False,
@@ -79,7 +83,8 @@ def main():
         "신고가+50억+악재X+거래량10배↑": lambda e: e["nh"] and e["amt"] >= 50 and e["bad"] is False and e["vr"] >= 10,
         "모든 상한가 50억↑": lambda e: e["amt"] >= 50,
     }
-    RULES = {
+    RULES = {"익절15 손절5": (15, 5, False), "익절15 손절7": (15, 7, False), "익절15 손절8": (15, 8, False),
+             "익절20 손절7": (20, 7, False)} if MODE2 else {
         "익절15 손절5": (15, 5, False), "익절10 손절5": (10, 5, False), "익절20 손절5": (20, 5, False),
         "익절15 손절7": (15, 7, False), "익절15 손절3": (15, 3, False),
         "익절 없음·종가 정리 손절5": (None, 5, False), "익절15 손절5 +상한가면 하루 더": (15, 5, True),
@@ -112,6 +117,12 @@ def main():
                             "avg": round(sum(rets) / len(rets) * 100, 2), "total": round((eq - 1) * 100, 1), "mdd": round(mdd * 100, 1),
                             "yearly": {k: round((v - 1) * 100, 1) for k, v in yearly.items()}})
     out.sort(key=lambda r: -r["total"])
+    if MODE2:
+        print("\n=== 조합 비교 (평균은 1회 거래, 총은 복리라 과장됨 → 평균·승률·낙폭·연도별로 판단)")
+        for r in sorted(out, key=lambda r: (r["sel"], r["N"], r["rule"])):
+            print(f"[LC] {r['sel']:<24} | {r['rule']:<12} | {r['N']}종목 | {r['n']:>4}회 승률 {r['win']:>5}% 평균 {r['avg']:>5}% 낙폭 {r['mdd']:>6}% 연도별 {r['yearly']}")
+        E.jsave(os.path.join(E.DOCS_DATA, "lustudy_combo.json"), out)
+        return
     base = [r for r in out if r["sel"].startswith("현재") and r["rule"] == "익절15 손절5" and r["N"] == 1]
     print("[기준]", base)
     print("\n=== 총수익 상위 25 (단타 금액 전체 기준, 복리)")
