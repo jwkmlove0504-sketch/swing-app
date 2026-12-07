@@ -129,6 +129,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 .sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.sum>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px}.sum span{display:block;font-size:12px;color:var(--t3)}.sum b{display:block;font-size:17px;margin:2px 0}.sum em{font-style:normal;font-size:11.5px;color:var(--t3)}
 .tb{display:flex;gap:6px;margin-top:8px}.tb button{flex:1;border-radius:10px;padding:8px 0;font-size:13.5px;font-weight:700;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff}
 .tb .buyb,.ab .buyb{background:var(--gold);color:#1a1a1a;border-color:var(--gold)}
+.seg4 button{font-size:13px;padding:9px 2px}
 .slotline{font-size:13px;color:var(--t3);padding:12px 0 14px}
 .h2l{font-size:13px;color:var(--t3);font-weight:400}
 </style></head>
@@ -150,7 +151,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 
  <!-- 단타 -->
  <section class="page" id="p-lu">
-  <h2 style="margin-top:4px">⚡ 오늘의 상한가 후보 <small>하루 1종목 · 없으면 쉼</small></h2>
+  <h2 style="margin-top:4px" id="luhead">⚡ 오늘의 상한가 후보 <small>하루 1종목 · 없으면 쉼</small></h2>
   <div class="hl" id="lucard2"></div>
   <div id="lu_mine"></div>
   <div class="card" id="lu_body"></div>
@@ -176,10 +177,9 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 
  <!-- 추천 -->
  <section class="page" id="p-pick">
-  <div id="mine_pick"></div>
-  <h2 style="margin-top:4px">🤖 앱 추천 보유 <small id="modelinfo">앱이 규칙대로 사고판 5칸 · 참고용</small></h2>
-  <div class="hl" id="modelpos" style="margin-bottom:14px"></div>
-  <div class="seg"><button class="on" data-s="picks">매수 신호</button><button data-s="watch">관심</button><button data-s="rejected">걸러진 종목</button></div>
+  <div class="seg seg4"><button class="on" data-s="picks">매수 신호</button><button data-s="watch">관심</button><button data-s="rejected">걸러진</button><button data-s="model">앱 추천 보유</button></div>
+  <div id="mine_pick" style="display:none"></div>
+  <div id="modelwrap" style="display:none"><p class="note" style="margin-top:0" id="modelinfo"></p><div class="hl" id="modelpos"></div></div>
   <div id="picks"></div>
   <p class="note" id="scaninfo"></p>
  </section>
@@ -287,7 +287,7 @@ const sw=v=>`<span class="${v>0?'up':v<0?'dn':''}">${v>0?'+':''}${num(v)}원</sp
 const dd=s=>s&&s.length==8?`${s.slice(4,6)}.${s.slice(6)}`:s||'';
 const LIGHT={green:['var(--green)','매수 가능'],yellow:['var(--yellow)','신중'],red:['var(--red)','쉬기']};
 document.querySelectorAll('.tabbar button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabbar button,.page').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#p-'+b.dataset.p).classList.add('on');scrollTo(0,0)});
-document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.seg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');seg=b.dataset.s;drawPicks()});
+document.querySelectorAll('#p-pick .seg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#p-pick .seg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');seg=b.dataset.s;drawPicks()});
 const RAW='https://raw.githubusercontent.com/jwkmlove0504-sketch/swing-app/main/';// 배포 시 raw.githubusercontent 주소가 들어감
 async function get1(u){const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
 async function getj(u){const L=[get1(u)];if(RAW)L.push(get1(RAW+'docs/'+u));const R=(await Promise.allSettled(L)).filter(x=>x.status==='fulfilled').map(x=>x.value);
@@ -396,8 +396,8 @@ function openQHold(code){qhold()[code]?openMine('long',code):openQHoldEdit(code)
 function openLUHold(){luhold()?openMine('lu',''):openLUHoldEdit()}
 function drawMine(){const H=myHoldings();const sw_=H.filter(h=>h.kind!=='long'),lg=H.filter(h=>h.kind==='long');
  const a=$('#mine_pick'),b=$('#mine_long');
- if(a)a.innerHTML=sw_.length?`<h2 style="margin-top:4px">📌 내 보유 <small>누르면 정보·수정·판매</small></h2><div class="hl">${sw_.map(holdRow).join('')}</div>`:'';
- if(b)b.innerHTML=lg.length?`<h2 style="margin-top:4px">📌 내 장기 보유 <small>누르면 정보·수정·판매</small></h2><div class="hl">${lg.map(holdRow).join('')}</div>`:''}
+ if(a)a.innerHTML='';
+ if(b)b.innerHTML=''}
 function openSell(kind,code){let nm,buy,qty,now;
  if(kind==='swing'){const p=(ST.positions||[]).find(x=>x.code===code);if(!p)return;const m=myPos(p);nm=p.name;buy=m.myEntry;qty=m.myQty;now=m.cur}
  else if(kind==='long'){const h=qhold()[code],d=qFind(code);if(!h)return;nm=d?d.name:code;buy=h.price;qty=h.qty||0;now=d&&d.price}
@@ -426,8 +426,9 @@ function drawLUHold(){const h=luhold(),el=$('#luhold');if(!el)return;if(!h){el.s
  el.innerHTML=`<div class="hr" onclick="openLUHold()"><div class="a"><span class="nm">⚡ ${h.name}<span class="tag ${st[0]}">${st[1]}</span><small>${h.qty}주</small></span><span style="text-align:right"><span class="pc">${pct==null?'-':sg(pct)}</span><div class="mut" style="font-size:12px">${cur?'지금 '+num(cur)+(LU.pick.now.t?' · '+LU.pick.now.t:''):'내일 장중에 갱신'}</div></span></div>
  <div class="b"><span>손절 <b style="color:var(--dn)">${num(h.stop)}</b></span><span>매수 <b style="color:var(--t1)">${num(h.price)}</b> · ${man(h.price*h.qty)} 원</span><span>익절 <b style="color:var(--up)">${num(h.half)}</b></span></div>
  <div class="mut" style="font-size:12px;margin-top:6px">+15% 알림 오면 전량 매도 · 아니면 다음 거래일 15:20 전 정리 · 누르면 수정·판매${L.length?` · 지금까지 ${L.length}번 ${sw(tot)}`:''}</div></div>`}
-function drawLU(){const el=$('#lucard2'),u=U();const lb=$('#lu_body');if(lb)lb.innerHTML=LU?openLU(true):'';
- const lm=$('#lu_mine'),lh=luhold();if(lm)lm.innerHTML=lh?`<h2>📌 내 단타 보유</h2><div class="hl">${holdRow(myHoldings().find(x=>x.kind==='lu'))}</div>`:'';
+function drawLU(){const el=$('#lucard2'),u=U();{const hd=$('#luhead'),dt=LU&&LU.date,n=dt?new Date(Date.UTC(+dt.slice(0,4),+dt.slice(4,6)-1,+dt.slice(6,8))):null,td=ymd(kst());
+  if(hd)hd.innerHTML=`⚡ ${dt?`${n.getUTCMonth()+1}월 ${n.getUTCDate()}일(${'일월화수목금토'[n.getUTCDay()]}) `:''}상한가 후보 <small>${dt&&dt===td?'오늘':dt?'최근 후보':''} · 하루 1종목 · 없으면 쉼</small>`}const lb=$('#lu_body');if(lb)lb.innerHTML=LU?openLU(true):'';
+ 
  if(!LU||!LU.date){el.innerHTML='<div class="slotline">평일 15:32 이후 후보가 나와요.</div>';return}
  const P=LU.pick,st=LU.stats,today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,'');
  let h='';if(P){const q=u.lu?Math.floor(u.lu/P.price):0,isToday=P.date===today;
@@ -549,7 +550,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261205183343';
+const VERSION='20261207184630';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -713,8 +714,9 @@ function todoList(){const T=[],k=todayKey(),s=ST.settings||{};
  (ST.alerts||[]).filter(a=>a.t.startsWith(k)&&(a.k==='buy'||a.k==='sell')).forEach(a=>{const m=a.m.split(' — '),buy=a.k==='buy';
   const nm=m[0].replace(/^[^:]+:\s*/,''),pp=[...(ST.positions||[]),...(ST.picks||[])].find(x=>x.name===nm),code=pp?pp.code:'';
   const per=U().kr/((ST.settings||{}).slots||5),px=pp?(pp.entry||pp.price):0;
+  const HN=new Set(myHoldings().filter(h=>h.kind==='swing').map(h=>h.name));if(!buy&&!HN.has(nm))return;if(buy&&code&&(hold()[code]||{}).skip)return;
   T.push({v:buy?'사기':'팔기',c:buy?'':'sell',t:nm,code:buy?code:'',s:buy?(px?`${num(px)}원 근처 · 약 ${Math.floor(per/px)}주 (${man(per)} 원) · 사면 구매, 안 사면 거절`:(m[1]||'')):(m[1]||'')})});
- (ST.positions||[]).forEach(p=>{if(p.level==='warn')T.push({v:'주의',c:'up',t:p.name,s:p.status})});
+ {const HC=heldCodes();(ST.positions||[]).forEach(p=>{if(p.level==='warn'&&HC.has(p.code))T.push({v:'주의',c:'up',t:p.name,s:p.status})})}
  if(US&&U().us)(US.alerts||[]).filter(a=>a.t.startsWith(k)&&!/바꿀 종목 없음/.test(a.m)).forEach(a=>{const sell=/매도/.test(a.m.slice(0,6));
   T.push({v:sell?'미국 팔기':'미국 주문',c:sell?'sell':'us',t:sell?a.m.replace(/^🔴 매도:\s*/,'').split(' → ')[0]:'오늘 밤 예약 주문',s:sell?'오늘 밤 매도 예약':a.m.replace(/^.*?—\s*/,'').replace(/ · 오늘 밤 예약 주문.*$/,'').replace(/ — 종목당.*$/,'').replace(/종목당 약 \d+만 원/,'')+` — 종목당 ${man(U().us/5)} 원`})});
  if(LU&&LU.pick&&U().lu){const P=LU.pick,td=new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,''),q=Math.floor(U().lu/P.price);
@@ -744,7 +746,7 @@ function drawHome(){
   <div onclick="openSet('u_lt')"><span>장기 적립 ✎</span><b>${lm&&lm.value?man(lm.value):u.lt?'-':'-'}</b><em>${lm&&lm.principal?sg((lm.value/lm.principal-1)*100):u.lt?'매달 '+man(u.lt):'안 함'}</em></div>`;
  $('#lights').innerHTML=[['kospi','코스피'],['kosdaq','코스닥']].map(([k,nm])=>{const m=(ST.market||{})[k]||{},L=LIGHT[m.light]||LIGHT.yellow;
   return `<span><i style="background:${L[0]}"></i>${nm} ${m.chg!=null?sg(m.chg,2):''} <b style="color:${L[0]};font-weight:700">${L[1]}</b></span>`}).join('');
- $('#modelinfo').textContent=`${P.length}/${s.slots}칸 · 종목당 ${man(u.kr/s.slots)} 원 기준 · 참고용`;
+ $('#modelinfo').textContent=`🤖 앱 추천 보유 ${P.length}/${s.slots}칸 · 종목당 ${man(u.kr/s.slots)} 원 기준 · 앱이 규칙대로 사고판 기록(참고용)`;
  let html=P.map(myPos).map(p=>{const lo=p.myStop,hi=p.myTgt,cur=p.cur,x=Math.max(0,Math.min(100,(cur-lo)/(hi-lo)*100)),e=(p.myEntry-lo)/(hi-lo)*100;
   const tg=p.skip?['warn','거절함']:mySold(p.code)?['','판매함']:p.mine?['ok','📌 내가 삼']:cur<=lo*1.02?['sell','손절 임박']:cur>=hi*0.95?['ok','목표 임박']:null;
   return `<div class="hr ${p.skip?'skip':''}" onclick="this.classList.toggle('open')"><div class="a"><span class="nm">${p.name}${tg?`<span class="tag ${tg[0]}">${tg[1]}</span>`:''}<small>${p.myQty}주</small></span><span style="text-align:right"><span class="pc">${sg(p.myPct)}</span><div class="mut" style="font-size:12px">지금 ${num(cur)}</div></span></div>
@@ -766,7 +768,9 @@ function drawHome(){
  const A=ST.alerts||[];$('#alerts').innerHTML=A.length?A.slice(0,5).map(a=>`<div class="al"><div class="t">${a.t}</div><div>${a.m}</div></div>`).join(''):'<div class="al mut">아직 알림이 없습니다.</div>';
 }
 function toggleK(el){const k=el.closest('.card').querySelector('.kv');k.style.display=k.style.display==='none'?'grid':'none'}
-function drawPicks(){if(!ST)return;const L=ST[seg]||[];
+function heldCodes(){const S=new Set();myHoldings().forEach(h=>h.code&&S.add(h.code));return S}
+function drawPicks(){if(!ST)return;const mw=$('#modelwrap');if(seg==='model'){mw.style.display='';$('#picks').innerHTML='';$('#scaninfo').textContent='앱이 규칙대로 사고파는 스윙 5칸이에요. 내가 실제로 산 종목은 홈 화면에서 관리돼요.';return}mw.style.display='none';
+ const HC=heldCodes(),L=(ST[seg]||[]).filter(c=>seg==='rejected'||!HC.has(c.code));
  if(seg==='rejected'){$('#picks').innerHTML=L.length?`<p class="note" style="margin-top:0">차트 신호는 났지만 실적·부채·공시·PER/PBR 기준에서 탈락한 종목입니다.</p>`+L.map(c=>`<div class="card pick"><div class="score" style="background:rgba(255,90,95,.12);color:var(--red)">✕</div><div class="i"><div class="nm">${c.name} <span class="mut" style="font-size:12px;font-weight:400">${c.kind}</span></div><div class="sub">${c.why.join(' · ')}</div></div><div class="p">${num(c.price)}</div></div>`).join(''):'<div class="card empty">걸러진 종목이 없습니다.</div>';return}
  $('#picks').innerHTML=L.length?L.map(c=>`<div class="card pick" onclick="${repFor(c.code,'swing')?`openRep('${c.code}','swing')`:''}"><div class="score">${c.score}</div><div class="i"><div class="nm">${c.name}${(hold()[c.code]||{}).price&&!(hold()[c.code]||{}).sold?' <span class="tag ok">📌 보유 중</span>':''}</div>
  <div class="sub">${c.market} · 고점까지 +${c.upside}% · 거래량 ${c.vr}배 · ${c.gc==0?'오늘':c.gc+'일 전'} 골든크로스</div>
