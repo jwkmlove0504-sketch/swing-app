@@ -184,7 +184,7 @@ details.fold>.fb h3{font-size:13px;color:var(--t3);margin:14px 0 8px;font-weight
   <div class="mkline" id="mkline" onclick="goTab('mkt')"></div>
   <div class="sum" id="homesum"></div>
   <div class="pk" id="pockets"></div>
-  <h2>📌 내 보유 <small id="slotinfo"></small></h2>
+  <h2>📌 내 보유 <small id="slotinfo"></small><button class="linkb" style="margin-left:8px;color:var(--gold);text-decoration:none;font-weight:600" onclick="openAddHold()">＋ 추가</button></h2>
   <div class="hl" id="pos"></div>
   <div style="display:none"><div id="luhold"></div><div id="lucard"></div><div id="luh"></div><div id="mkcard"></div><div id="more"></div><button id="morebtn"></button><div id="qhold"></div><div id="qholdh"></div><div id="uscard"></div><div id="ush"></div></div>
  </section>
@@ -271,7 +271,8 @@ details.fold>.fb h3{font-size:13px;color:var(--t3);margin:14px 0 8px;font-weight
    <ul><li><b>손절 (−5%)</b>: 카카오가 자동으로 팝니다. 아쉬워도 다시 사지 마세요.</li>
    <li><b>익절 (+20%)</b>: 🟢 익절 알림이 오면 바로 매도. (지정가 매도를 미리 걸어 두면 더 편해요)</li>
    <li><b>데드크로스</b>: 🟠 알림이 오면 매도 — 오름세가 꺾였다는 뜻이에요.</li>
-   <li>화면의 <b>손절 임박 / 목표 임박</b> 표시는 곧 알림이 올 수 있다는 미리 알림이에요.</li></ul></div>
+   <li>화면의 <b>손절 임박 / 목표 임박</b> 표시는 곧 알림이 올 수 있다는 미리 알림이에요.</li><li>앱이 먼저 판 종목(<b>목표 도달 · 판매</b>)도 내가 판매를 기록할 때까지 홈에 남아요. 할 일의 <b>팔기</b>를 누르면 바로 판매 기록 화면이 열려요.</li></ul></div>
+  <div class="card"><b>💾 내 기록 지키기</b><div style="font-size:13.5px;line-height:1.7;color:var(--t2);margin-top:6px">보유 종목·매매 기록·설정은 <b>이 폰, 이 브라우저에만</b> 저장돼요. 홈 화면에 추가한 앱과 크롬 브라우저도 서로 다른 저장 공간이에요. 폰을 바꾸거나 다른 곳에서 열 때는 ⚙ → <b>기록 백업</b>으로 코드를 옮기세요. 빠진 종목은 홈 「내 보유」의 <b>＋ 추가</b>로 넣으면 돼요.</div></div>
 
   <div class="card"><b>⚡ 단타 — 사는 법·파는 법</b>
    <ol><li>15:32 무렵 "⚡ 내일 상한가 후보" 알림 (없는 날이 더 많아요)</li>
@@ -334,15 +335,10 @@ async function get1(u){const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'}
 async function getj(u){const L=[get1(u)];if(RAW)L.push(get1(RAW+'docs/'+u));const R=(await Promise.allSettled(L)).filter(x=>x.status==='fulfilled').map(x=>x.value);
  if(!R.length)throw new Error('no data');const tk=o=>o.updated||o.time||(o.close&&o.close.time)||(o.morning&&o.morning.time)||'';return R.sort((a,b)=>(tk(b)>tk(a)?1:-1))[0]}
 async function load(manual){
- try{ST=await getj('data/state.json');$('#errbox').innerHTML=''}catch(e){$('#errbox').innerHTML='<div class="err">아직 데이터가 없습니다. 첫 실행 후(평일 장중) 자동으로 채워집니다.</div>';ST=null}
- try{BT=await getj('data/backtest.json')}catch(e){BT=null}
- try{LG=await getj('data/long.json')}catch(e){LG=null}
- try{QQ=await getj('data/quality.json')}catch(e){QQ=null}
- try{MY=await getj('data/my.json')}catch(e){MY=null}
- try{BR=await getj('data/brief.json')}catch(e){BR=null}
- try{US=await getj('data/us.json')}catch(e){US=null}
- try{LU=await getj('data/lu.json')}catch(e){LU=null}
- try{MK=await getj('data/market.json')}catch(e){MK=null}
+ const F=['state','backtest','long','quality','my','brief','lu','market'],R=await Promise.all(F.map(f=>getj('data/'+f+'.json').catch(()=>null)));
+ [ST,BT,LG,QQ,MY,BR,LU,MK]=R;US=null;
+ $('#errbox').innerHTML=ST?'':'<div class="err">데이터를 불러오지 못했어요. 인터넷 연결을 확인하고 ↻를 눌러 주세요.</div>';if(!ST)return;
+ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
  draw();if(manual)$('#upd').style.opacity=.4,setTimeout(()=>$('#upd').style.opacity=1,300)}
 let LG=null,QQ=null,MY=null,BR=null,US=null,LU=null,MK=null;
 function ruleTxt(s){if(!s)return '';const tr=s.trail,ts=s.tstop;return `손절 −${s.stop_pct}%`+(s.target_pct?` · 목표 +${s.target_pct}%`:'')+(tr?` · +${tr[0]}% 후 고점 −${tr[1]}% 추적`:'')+(ts?` · ${ts[0]}일 +${ts[1]}% 시간정리`:'')}
@@ -418,10 +414,52 @@ function sellLU(code){const L=luholds(),h=L.find(x=>x.code===code)||L[0];if(!h)r
  const G=ls('lulog',[]);G.unshift({name:h.name,date:h.date,buy:h.price,sell:x,qty:h.qty,pnl:Math.round((x-h.price)*h.qty-x*h.qty*0.002)});lsSet('lulog',G.slice(0,100));
  logTrade({kind:'lu',name:h.name,buy:h.price,sell:x,qty:h.qty,out:ymd(kst())});lsSet('luhold',L.filter(y=>y!==h));closeSheet();draw();toast2('기록했어요')}
 // ── 내 보유 (스윙·단타·장기) 공통 ──
+
+function closedOf(code){return ST?[...(ST.history||[])].reverse().find(x=>x.code===code)||null:null}
+function closedMsg(c){const e={'익절':'🟢 목표 도달','손절':'🔴 손절가 도달','데드크로스':'🟠 데드크로스'}[c.reason]||'앱 기준 정리';return `${e} (${dd(c.out)} · ${num(c.exit)}원) — 아직 갖고 있다면 판매하세요`}
+function knownStocks(){const M={},add=(c,n,p)=>{if(c&&n&&!M[c])M[c]={code:c,name:n,price:p||0}};
+ if(ST){[...(ST.positions||[]),...(ST.picks||[]),...(ST.watch||[]),...(ST.rejected||[])].forEach(x=>add(x.code,x.name,x.price||x.entry));[...(ST.history||[])].reverse().forEach(x=>add(x.code,x.name,x.exit));Object.entries(ST.reports||{}).forEach(([c,r])=>add(c,r.name,r.price))}
+ if(QQ)[...(QQ.picks||[]),...(QQ.dropped||[])].forEach(x=>add(x.code,x.name,x.price));
+ if(LU)[...(LU.picks||[]),...(LU.cands||[]),...(LU.history||[])].forEach(x=>add(x.code,x.name,x.price));
+ if(MY)(MY.positions||[]).forEach(x=>add(x.code,x.name,x.cur||x.price));return M}
+function legacyMissing(){const have=new Set(myHoldings().map(h=>h.code));return ((MY&&MY.positions)||[]).filter(x=>x.code&&!have.has(x.code)&&x.price)}
+let AK='swing',AC=null;
+function openAddHold(code,kind){AK=kind||AK;AC=code?knownStocks()[code]||{code,name:code,price:0}:null;const L=legacyMissing(),td=ymd(kst());
+ $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">＋ 보유 종목 추가</b><button class="back" onclick="closeSheet()">닫기</button></div>
+ <p class="mut" style="font-size:13px;margin:8px 0 0">목록에 없는 종목이나, 다른 폰에서 저장했던 종목을 넣을 때 써요.</p>
+ ${L.length?`<label class="fl">예전 기록에서 불러오기</label><div class="chips2">${L.map(x=>`<span style="cursor:pointer" onclick="addFill('${x.code}',${x.price},${x.qty||0},'${(x.date||'').replace(/-/g,'')}','${x.kind==='long'?'long':x.kind==='lu'?'lu':'swing'}')">${x.name} · ${num(x.price)}원 × ${x.qty||0}주</span>`).join('')}</div>`:''}
+ <label class="fl">종류</label><div class="seg" id="ak">${[['swing','🔵 스윙'],['lu','⚡ 단타'],['long','🏢 장기']].map(([k,n])=>`<button class="${AK===k?'on':''}" onclick="AK='${k}';[...this.parentNode.children].forEach(b=>b.classList.remove('on'));this.classList.add('on')">${n}</button>`).join('')}</div>
+ <label class="fl">종목 (이름 또는 6자리 코드)</label><input class="fi" id="a_s" placeholder="예: 포스코DX 또는 022100" value="${AC?AC.name:''}" oninput="addSearch()"><div id="a_r"></div>
+ <label class="fl">매수가 (원)</label><input class="fi" id="a_p" inputmode="numeric" value="${AC&&AC.price?Math.round(AC.price):''}">
+ <label class="fl">수량 (주)</label><input class="fi" id="a_q" inputmode="numeric">
+ <label class="fl">산 날짜</label><input class="fi" id="a_d" inputmode="numeric" value="${td}" placeholder="예: 20261202">
+ <button class="bigbtn" onclick="addSave()">보유에 추가</button>`;$('#sheet').classList.add('on')}
+function addSearch(){const q=$('#a_s').value.trim(),el=$('#a_r');AC=null;if(!q){el.innerHTML='';return}const K=Object.values(knownStocks());
+ const r=/^\d{6}$/.test(q)?[K.find(x=>x.code===q)||{code:q,name:q,price:0}]:K.filter(x=>x.name.includes(q)).slice(0,6);
+ el.innerHTML=r.length?`<div class="chips2" style="margin-top:8px">${r.map(x=>`<span style="cursor:pointer" onclick="addPick('${x.code}')">${x.name} <small class="mut">${x.code}</small></span>`).join('')}</div>`:'<div class="mut" style="font-size:12.5px;margin-top:6px">목록에 없어요. 6자리 종목코드로 넣어 주세요 (카카오 종목 화면에 있어요).</div>'}
+function addPick(code){AC=knownStocks()[code]||{code,name:code,price:0};$('#a_s').value=AC.name;$('#a_r').innerHTML=`<div class="mut" style="font-size:12.5px;margin-top:6px">✓ ${AC.name} (${AC.code}) 선택됨</div>`;if(AC.price&&!$('#a_p').value)$('#a_p').value=Math.round(AC.price)}
+function addFill(code,pr,q,d,k){addPick(code);$('#a_p').value=pr;$('#a_q').value=q;if(d)$('#a_d').value=d;AK=k;[...$('#ak').children].forEach((b,i)=>b.classList.toggle('on',['swing','lu','long'][i]===k))}
+function addSave(){if(!AC){const q=$('#a_s').value.trim();if(/^\d{6}$/.test(q))addPick(q);else{alert('목록에서 종목을 눌러 고르거나 6자리 코드를 넣어 주세요');return}}
+ const pr=+$('#a_p').value.replace(/[^0-9.]/g,''),q=+$('#a_q').value.replace(/[^0-9.]/g,''),d=$('#a_d').value.replace(/[^0-9]/g,'')||ymd(kst());if(!pr||!q){alert('매수가와 수량을 넣어 주세요');return}
+ if(AK==='swing')setHold(AC.code,{price:pr,qty:q,name:AC.name,date:d});
+ else if(AK==='lu')lsSet('luhold',[...luholds().filter(x=>x.code!==AC.code),{code:AC.code,name:AC.name,price:pr,qty:q,date:d,stop:luTick(pr*(1-LU_STOP/100)),half:luTick(pr*1.15)}]);
+ else{const Q=qhold();Q[AC.code]={price:pr,qty:q,date:d,name:AC.name};lsSet('qhold',Q)}
+ closeSheet();draw();toast2(`${AC.name} 보유에 추가했어요`)}
+/* 백업·복원 */
+const BK=['ucfg','hold','luhold','qhold','mytrades','lurej2','luhold'];
+function openBackup(){const o={};BK.forEach(k=>{const v=localStorage.getItem(k);if(v!=null)o[k]=v});const code='DDAK1:'+btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+ $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">💾 내 기록 백업 · 옮기기</b><button class="back" onclick="closeSheet()">닫기</button></div>
+ <p class="mut" style="font-size:13px;margin:8px 0 0">보유 종목·매매 기록·설정은 <b>이 폰(이 브라우저)에만</b> 저장돼요. 폰을 바꾸거나 다른 브라우저로 열기 전에 백업 코드를 복사해 두세요.</p>
+ <label class="fl">① 백업 코드 (복사해서 카톡 나에게 보내기 등에 보관)</label><textarea class="fi" id="bk_o" rows="3" readonly style="font-size:11px">${code}</textarea>
+ <button class="bigbtn" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#bk_o').value).then(()=>toast2('복사했어요'),()=>{$('#bk_o').select()})">백업 코드 복사</button>
+ <label class="fl">② 다른 폰에서 복원 (코드 붙여넣기)</label><textarea class="fi" id="bk_i" rows="3" placeholder="DDAK1:..." style="font-size:11px"></textarea>
+ <div class="ab"><button onclick="doRestore()">복원하기</button></div>`;$('#sheet').classList.add('on')}
+function doRestore(){const v=($('#bk_i').value||'').trim();if(!v.startsWith('DDAK1:')){alert('백업 코드가 아니에요');return}
+ try{const o=JSON.parse(decodeURIComponent(escape(atob(v.slice(6)))));if(!confirm('지금 이 폰의 기록을 백업 코드 내용으로 바꿀까요?'))return;Object.entries(o).forEach(([k,x])=>localStorage.setItem(k,x));closeSheet();draw();toast2('복원했어요')}catch(e){alert('코드를 읽지 못했어요. 전체를 다시 복사해 주세요')}}
 function myHoldings(){const out=[],st=ST&&ST.settings||{};
  Object.entries(hold()).forEach(([code,h])=>{if(!h.price||h.sold||h.skip)return;const p=(ST.positions||[]).find(x=>x.code===code);
-  const cur=p?(p.price||p.entry):null,nm=h.name||(p&&p.name)||code;
-  out.push({kind:'swing',code,name:nm,price:h.price,qty:h.qty,cur,date:h.date||(p&&p.date),stop:Math.round(h.price*(1-(st.stop_pct||5)/100)),tgt:Math.round(h.price*(1+(st.target_pct||20)/100)),status:p?p.status:'앱 추천 종료 — 직접 관리',ctx:p&&p.ctx})});
+  const cl0=p?null:closedOf(code),cl=cl0&&String(cl0.out||'')>=String(h.date||'').replace(/-/g,'')?cl0:null,cur=p?(p.price||p.entry):cl?cl.exit:null,nm=h.name||(p&&p.name)||(cl&&cl.name)||code;
+  out.push({kind:'swing',code,name:nm,price:h.price,qty:h.qty,cur,date:h.date||(p&&p.date),stop:Math.round(h.price*(1-(st.stop_pct||5)/100)),tgt:Math.round(h.price*(1+(st.target_pct||20)/100)),status:p?p.status:cl?closedMsg(cl):'앱 추천 목록에 없는 종목 — 손절·목표가로 직접 관리',closed:cl,ctx:p&&p.ctx})});
  luholds().forEach(l=>out.push({kind:'lu',code:l.code,name:l.name,price:l.price,qty:l.qty,cur:luNow(l),date:l.date,stop:l.stop,tgt:l.half,status:'+15% 알림이면 전량 · 아니면 다음 거래일 15:20 전 정리'}));
  Object.entries(qhold()).forEach(([code,h])=>{const d=qFind(code),r=qStatus(code);out.push({kind:'long',code,name:d?d.name:code,price:h.price,qty:h.qty,cur:d&&d.price,date:h.date,status:r?r.S.map(x=>x[1]).join(' · ')||'보유 유지':'',lv:r&&r.lv})});
  return out}
@@ -634,7 +672,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261208223355';
+const VERSION='20261210112041';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -873,7 +911,7 @@ function openSet(focus){const u=U();const f=(id,l,v,h)=>`<label class="fl">${l}<
  ${f('u_goal','목표: 매달 받고 싶은 수익 (원)',u.goal)}
  ${f('u_add','매달 추가로 넣을 돈 (적립 외, 원)',u.add)}
  <label class="fl">예상 연 수익률 (%) — 보수적으로 7~10% 권장</label><input class="fi" id="u_rate" inputmode="decimal" value="${u.rate}"></div>
- <button class="bigbtn" onclick="saveSet()">저장</button><div class="ab"><button onclick="shareApp()">📤 다른 사람에게 앱 추천하기</button></div>`;$('#sheet').classList.add('on');
+ <button class="bigbtn" onclick="saveSet()">저장</button><div class="ab" style="margin-top:8px"><button onclick="openBackup()">💾 기록 백업 · 다른 폰으로 옮기기</button></div><div class="ab"><button onclick="shareApp()">📤 다른 사람에게 앱 추천하기</button></div>`;$('#sheet').classList.add('on');
  if(typeof focus==='string'){const el=$('#'+focus);if(el){el.scrollIntoView({block:'center'});el.focus();el.select&&el.select()}}}
 const APPURL='https://jwkmlove0504-sketch.github.io/swing-app/',NTFY='swing-kkm-7fa8aa67';
 async function shareApp(){const t=`📈 딱알림 — 알림 올 때만 하면 되는 주식\n${APPURL}\n\n① 위 주소를 열고 '홈 화면에 추가'\n② ntfy 앱 설치 → + → 채널 이름 ${NTFY} 구독 (매수·매도 알림)\n③ 앱 오른쪽 위 ⚙에서 내 투자금 입력\n\n※ 투자 판단을 돕는 참고 도구예요. 손익은 본인 책임입니다.`;
@@ -881,7 +919,7 @@ async function shareApp(){const t=`📈 딱알림 — 알림 올 때만 하면 �
  try{await navigator.clipboard.writeText(t);alert('추천 문구를 복사했어요. 카톡에 붙여 넣으세요.')}catch(e){prompt('아래 문구를 복사하세요',t)}}
 function saveSet(){const n=id=>+(($('#'+id).value||'0').replace(/[^0-9.]/g,''))||0;const u=U();
  Object.assign(u,{pts:Date.now(),kr:n('u_kr'),us:0,lt:n('u_lt'),lu:n('u_lu'),goal:n('u_goal')||2000000,add:n('u_add'),rate:n('u_rate')||10});lsSet('ucfg',u);closeSheet();draw()}
-function openHoldEdit(code){const p=(ST.positions||[]).find(x=>x.code===code),c=p||(ST.picks||[]).find(x=>x.code===code);if(!c)return;const m=p?myPos(p):{myEntry:c.price,myQty:Math.floor(PER('swing')/c.price)},h=hold()[code]||{};
+function openHoldEdit(code){const p=(ST.positions||[]).find(x=>x.code===code),c=p||(ST.picks||[]).find(x=>x.code===code)||(()=>{const h=hold()[code],k=knownStocks()[code];return h&&h.price?{name:h.name||(k&&k.name)||code,price:h.price}:null})();if(!c){openAddHold(code,'swing');return}const m=p?myPos(p):{myEntry:c.price,myQty:Math.floor(PER('swing')/c.price)},h=hold()[code]||{};
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">${c.name} · 실제로 산 값</b><button class="back" onclick="closeSheet()">닫기</button></div>
  <p class="mut" style="font-size:13px;margin:8px 0 0">카카오에서 실제 체결된 가격과 수량을 넣으면 손절가·목표가·수익률이 내 값으로 바뀌어요.</p>
  <label class="fl">매수가 (원)</label><input class="fi" id="h_p" inputmode="numeric" value="${Math.round(h.price||m.myEntry)}">
@@ -889,7 +927,7 @@ function openHoldEdit(code){const p=(ST.positions||[]).find(x=>x.code===code),c=
  <button class="bigbtn" onclick="saveHold('${code}')">${h.price?'수정 저장':'구매 저장'}</button>
  <div class="ab"><button onclick="setHold('${code}',{skip:true});doneMark('${code}');closeSheet();draw()">구매 안 함</button><button onclick="setHold('${code}',null);closeSheet();draw()">앱 기준으로 되돌리기</button></div>`;$('#sheet').classList.add('on')}
 function saveHold(code){const pr=+$('#h_p').value.replace(/[^0-9.]/g,''),q=+$('#h_q').value.replace(/[^0-9.]/g,'');if(!pr||!q){alert('가격과 수량을 넣어 주세요');return}
- {const p=[...(ST.positions||[]),...(ST.picks||[])].find(x=>x.code===code),o=hold()[code]||{};setHold(code,{...o,price:pr,qty:q,name:(p&&p.name)||o.name,date:o.date||(p&&p.date)})}doneMark(code);closeSheet();draw();const st=ST.settings||{};
+ {const p=[...(ST.positions||[]),...(ST.picks||[])].find(x=>x.code===code),o=hold()[code]||{};setHold(code,{...o,price:pr,qty:q,name:(p&&p.name)||o.name||(knownStocks()[code]||{}).name,date:o.date||(p&&p.date)})}doneMark(code);closeSheet();draw();const st=ST.settings||{};
  toast2(`저장했어요 · 손절 ${num(pr*(1-(st.stop_pct||5)/100))}원 · 목표 ${num(pr*(1+(st.target_pct||20)/100))}원`)}
 function doneMark(code){const D=doneGet();D['code:'+code]=true;lsSet('done-'+todayKey(),D)}
 function qhold(){return ls('qhold',{})}
@@ -931,8 +969,9 @@ function todoList(){const T=[],k=todayKey(),s=ST.settings||{};
   const nm=m[0].replace(/^[^:]+:\s*/,''),pp=[...(ST.positions||[]),...(ST.picks||[])].find(x=>x.name===nm),code=pp?pp.code:'';
   const per=PER('swing'),px=pp?(pp.entry||pp.price):0;
   const HN=new Set(myHoldings().filter(h=>h.kind==='swing').map(h=>h.name));if(!buy&&!HN.has(nm))return;if(buy&&code&&(hold()[code]||{}).skip)return;
-  T.push({v:buy?'사기':'팔기',c:buy?'':'sell',t:nm,code:buy?code:'',s:buy?(px?`${num(px)}원 근처 · 약 ${Math.floor(per/px)}주 (${man(per)} 원) · 사면 구매, 안 사면 거절`:(m[1]||'')):(m[1]||'')})});
+  T.push({v:buy?'사기':'팔기',c:buy?'':'sell',t:nm,code:buy?code:'',sw:buy?'':(myHoldings().find(h=>h.kind==='swing'&&h.name===nm)||{}).code,s:buy?(px?`${num(px)}원 근처 · 약 ${Math.floor(per/px)}주 (${man(per)} 원) · 사면 구매, 안 사면 거절`:(m[1]||'')):(m[1]||'')})});
  {const HC=heldCodes();(ST.positions||[]).forEach(p=>{if(p.level==='warn'&&HC.has(p.code))T.push({v:'주의',c:'up',t:p.name,s:p.status})})}
+ myHoldings().filter(h=>h.kind==='swing'&&h.closed&&!T.some(t=>t.t===h.name)).forEach(h=>{const c=h.closed;T.push({v:'팔기',c:'sell',t:h.name,s:`${closedMsg(c).split(' — ')[0]} · 판매 후 눌러서 기록`,sw:h.code})});
  if(US&&U().us)(US.alerts||[]).filter(a=>a.t.startsWith(k)&&!/바꿀 종목 없음/.test(a.m)).forEach(a=>{const sell=/매도/.test(a.m.slice(0,6));
   T.push({v:sell?'미국 팔기':'미국 주문',c:sell?'sell':'us',t:sell?a.m.replace(/^🔴 매도:\s*/,'').split(' → ')[0]:'오늘 밤 예약 주문',s:sell?'오늘 밤 매도 예약':a.m.replace(/^.*?—\s*/,'').replace(/ · 오늘 밤 예약 주문.*$/,'').replace(/ — 종목당.*$/,'').replace(/종목당 약 \d+만 원/,'')+` — 종목당 ${man(U().us/5)} 원`})});
  if(U().lu){const td=ymd(kst()),HL=luholds();
@@ -953,7 +992,7 @@ function drawHome(){
  if(open)$('#todo').innerHTML=`<div class="d"><span>${n.getUTCMonth()+1}월 ${n.getUTCDate()}일 ${wk}요일</span><span>오늘 할 일</span></div>`+
   (T.length?(()=>{const D=doneGet(),left=T.filter(t=>!D[t.v+t.t]&&!(t.code&&D['code:'+t.code])).length;return `<h1>${left?left+'가지만 하면 돼요':'오늘 할 일 끝! 👏'}</h1>`+T.map(t=>{if(t.code&&D['code:'+t.code])D[t.v+t.t]=true;return t}).map(t=>{const done=D[t.v+t.t],buy=(t.code||t.v==='단타')&&!done;
   const btn=buy?`<div class="tb"><button class="buyb" onclick="event.stopPropagation();${t.code?`openHoldEdit('${t.code}')`:`openLUHoldEdit('${t.luc}')`}">구매</button><button onclick="event.stopPropagation();${t.code?`rejectSwing('${t.code}')`:`luReject('${t.luc}')`}">거절</button></div>`:'';
-  return `<div class="act ${done?'done':''}" onclick="${buy?'':t.lu?`openLUHold('${t.lu}')`:`doneTog('${(t.v+t.t).replace(/'/g,'')}')`}"><span class="vb ${t.c}">${t.v}</span><div class="tx">${t.t}<small>${t.s}</small>${btn}</div>${buy?'':`<span class="ck">${done?'✓':''}</span>`}</div>`}).join('')+`<div class="none" style="padding-top:8px;font-size:12px;opacity:.7">사는 종목은 구매·거절, 나머지는 한 뒤 눌러서 체크</div>`})()
+  return `<div class="act ${done?'done':''}" onclick="${buy?'':t.sw?`openSell('swing','${t.sw}')`:t.lu?`openLUHold('${t.lu}')`:`doneTog('${(t.v+t.t).replace(/'/g,'')}')`}"><span class="vb ${t.c}">${t.v}</span><div class="tx">${t.t}<small>${t.s}</small>${btn}</div>${buy?'':`<span class="ck">${done?'✓':''}</span>`}</div>`}).join('')+`<div class="none" style="padding-top:8px;font-size:12px;opacity:.7">사는 종목은 구매·거절, 나머지는 한 뒤 눌러서 체크</div>`})()
    :`<h1>오늘은 할 일이 없어요</h1><div class="none">${(ST.market&&Object.values(ST.market).some(m=>m.light==='red'))?'시장이 하락 추세라 쉬어 갑니다. ':''}알림이 오면 그때 앱을 여세요.</div>`);
  const u=U(),km=krMoney(),um=usMoney(),lm=ltMoney();
  $('#money').innerHTML=`<div onclick="openSet('u_kr')"><span>🔵 스윙 ✎</span><b>${u.kr?man(km.value):'-'}</b><em>${u.kr?sg((km.value/u.kr-1)*100):'안 함'}</em></div>
@@ -975,7 +1014,7 @@ function drawHome(){
  $('#modelpos').innerHTML=html;
  const MH=myHoldings(),cnt=k=>MH.filter(h=>h.kind===k).length;
  $('#slotinfo').textContent=`스윙 ${cnt('swing')}/${s.slots} · 단타 ${cnt('lu')}/${LU_N} · 장기 ${cnt('long')}`;
- $('#pos').innerHTML=MH.length?MH.map(h=>{const warn=h.cur&&h.stop&&h.cur<=h.stop*1.02?['sell','손절 임박']:h.cur&&h.tgt&&h.cur>=h.tgt*0.95?['ok',h.kind==='lu'?'익절 임박':'목표 임박']:h.lv==='sell'?['sell','매도 신호']:h.lv==='take'?['ok','일부 익절']:null;
+ $('#pos').innerHTML=MH.length?MH.map(h=>{const warn=h.closed?['sell',h.closed.reason==='익절'?'목표 도달 · 판매':'판매 신호']:h.cur&&h.stop&&h.cur<=h.stop*1.02?['sell','손절 임박']:h.cur&&h.tgt&&h.cur>=h.tgt*0.95?['ok',h.kind==='lu'?'익절 임박':'목표 임박']:h.lv==='sell'?['sell','매도 신호']:h.lv==='take'?['ok','일부 익절']:null;
   return holdRow(h).replace('</span><small>',`</span>${warn?`<span class="tag ${warn[0]}">${warn[1]}</span>`:''}<small>`)}).join('')
   :`<div class="slotline">아직 보유 종목이 없어요. 매수 알림이 오면 위 <b style="color:var(--t1)">오늘 할 일</b>에서 <b style="color:var(--t1)">구매</b>를 누르세요.</div>`;
  const tv=MH.reduce((a,h)=>a+(h.cur&&h.qty?(h.cur-h.price)*h.qty:0),0),inv=MH.reduce((a,h)=>a+(h.qty?h.price*h.qty:0),0),mr=monthReal();
