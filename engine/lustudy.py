@@ -185,7 +185,74 @@ def gap_eval(ev2):
     E.jsave(os.path.join(E.DOCS_DATA, "lugap.json"), out)
 
 
+def tier_main():
+    """LS_MODE=tier: 단타 1순위(현재 조건)가 없을 때 쓸 2순위 후보의 실제 성적 (시초가+5% / +15% / −7% / 종가 정리)"""
+    from datetime import datetime, timedelta
+    uni = E.get_universe(40)
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(lambda u: F.load(u[0]), uni))
+    ev = []
+    for u, r in zip(uni, res):
+        if not r or len(r[0]) < 60:
+            continue
+        cs = r[0]
+        for i in range(250, len(cs) - 2):
+            p, x = cs[i - 1]["c"], cs[i]
+            if p <= 0:
+                continue
+            ch = x["c"] / p - 1
+            amt = x["c"] * x["v"] / 1e8
+            hi = max(y["h"] for y in cs[i - 250:i])
+            newhi = x["c"] > hi
+            lu = ch >= 0.295 and x["c"] >= x["h"] * 0.999
+            if lu and newhi and amt >= 50:
+                t = "1순위: 상한가+신고가+50억"
+            elif lu and newhi and amt >= 20:
+                t = "2순위A: 상한가+신고가+20~50억"
+            elif lu and amt >= 50:
+                t = "2순위B: 상한가(신고가 아님)+50억"
+            elif 0.20 <= ch < 0.295 and newhi and x["c"] >= x["h"] * 0.97 and amt >= 50:
+                t = "2순위C: +20~29% 고가 마감+신고가+50억"
+            else:
+                continue
+            ev.append({"t": t, "code": u[0], "d": x["d"], "e": x["c"], "amt": amt, "n": cs[i + 1], "n2": cs[i + 2]})
+    need = sorted({e["code"] for e in ev})
+    with ThreadPoolExecutor(6) as ex:
+        D = dict(zip(need, ex.map(lambda c: E.get_disc(c, "20191001", max_pages=15), need)))
+    G = {}
+    for e in ev:
+        ds = D.get(e["code"])
+        if ds is None:
+            continue
+        lim = (datetime.strptime(e["d"], "%Y%m%d") - timedelta(days=90)).strftime("%Y%m%d")
+        if any(any(w in t for w in E.BAD_WORDS) and "무상" not in t for d, t in ds if lim <= d <= e["d"]):
+            continue
+        r = gap_ret(e["e"], e["n"], e["n2"], up_open=5) - COST
+        G.setdefault(e["t"], []).append((e["d"], r, e["n"]["o"] / e["e"] - 1 >= 0.05, e["n"]["h"] / e["e"] - 1 >= 0.15, e["n"]["l"] / e["e"] - 1 <= -0.07))
+    out = []
+    for t, L in sorted(G.items()):
+        n = len(L)
+        yr = {}
+        for d, r, *_ in L:
+            yr.setdefault(d[:4], []).append(r)
+        row = {"tier": t, "n": n, "win": round(sum(1 for x in L if x[1] > 0) / n * 100, 1), "avg": round(sum(x[1] for x in L) / n * 100, 2),
+               "gap5": round(sum(1 for x in L if x[2]) / n * 100, 1), "hit15": round(sum(1 for x in L if x[3]) / n * 100, 1),
+               "stop": round(sum(1 for x in L if x[4]) / n * 100, 1), "yearly": {k: round(sum(v) / len(v) * 100, 1) for k, v in sorted(yr.items())},
+               "per_yr": round(n / max(1, len(yr)), 0)}
+        out.append(row)
+        print("[TIER]", row)
+    days = {}
+    for t, L in G.items():
+        for d, *_ in L:
+            days.setdefault(d, set()).add(t[:3])
+    tot = len({d for L in G.values() for d, *_ in L})
+    print(f"[TIER] 후보가 있었던 날: 1순위 {sum(1 for v in days.values() if '1순위'[:3] in v)}일 / 1·2순위 합계 {tot}일")
+    E.jsave(os.path.join(E.DOCS_DATA, "lutier.json"), {"rows": out})
+
+
 def main():
+    if os.environ.get("LS_MODE") == "tier":
+        return tier_main()
     if os.environ.get("LS_MODE") in ("split", "gap"):
         return split_main()
     t0 = time.time()
