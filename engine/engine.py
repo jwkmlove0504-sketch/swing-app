@@ -722,7 +722,7 @@ def backtest():
     print(f"[백테스트] 신호 {sum(len(v) for v in sig_by_day.values())}개, {len(days)}거래일")
     ALT = {}
     if os.environ.get("ALTSIG"):
-        ALT = {"R15": {}, "R10": {}, "BRK": {}, "PB": {}}
+        ALT = {"R15": {}, "R10": {}, "BRK": {}, "PB": {}, "W": {}, "W2": {}}
         for code, (u, ind) in data.items():
             ix = idx.get(u[2])
             for i in range(250, len(ind.c) - 1):
@@ -730,6 +730,11 @@ def backtest():
                 li = ix.pos.get(day) if ix else None
                 if light_of(ix, li) == "red":
                     continue
+                gw, dw = signal(ind, i, s)
+                if gw == "watch":
+                    ALT["W"].setdefault(day, []).append((dw["score"], code, i))
+                    if ind.ma20[i] > ind.ma20[i - 5]:
+                        ALT["W2"].setdefault(day, []).append((dw["score"], code, i))
                 for key, dd in (("R15", 15), ("R10", 10)):
                     g, d = signal(ind, i, {**s, "drawdown_pct": dd})
                     if g == "strong":
@@ -873,7 +878,12 @@ def backtest():
                         have = {c for _, c, _ in out.get(day, [])}
                         out.setdefault(day, []).extend((sc + (1000 if n == 0 else 0), c, i) for sc, c, i in lst if c not in have)
                 return out
-            Vs = [("현재: 저점 −20% 골든크로스", base), ("저점 기준 완화 −15%", A["R15"]), ("저점 기준 완화 −10%", A["R10"]),
+            if os.environ.get("ALTSIG") == "watch":
+                Vs = [("현재: 매수 신호만", base), ("관심도 매수 (현재 우선)", union(base, A["W"])), ("관심만", A["W"]),
+                      ("관심 중 20일선 상승만 추가", union(base, A["W2"]))]
+            else:
+                Vs = None
+            Vs = Vs or [("현재: 저점 −20% 골든크로스", base), ("저점 기준 완화 −15%", A["R15"]), ("저점 기준 완화 −10%", A["R10"]),
                   ("52주 신고가 돌파만", A["BRK"]), ("상승 중 눌림목만", A["PB"]),
                   ("현재 + 신고가 돌파", union(base, A["BRK"])), ("현재 + 눌림목", union(base, A["PB"])),
                   ("현재 + 신고가 + 눌림목", union(base, A["BRK"], A["PB"])), ("완화 −15% + 신고가 돌파", union(A["R15"], A["BRK"]))]
@@ -888,7 +898,7 @@ def backtest():
                      "win": a["win"], "avg": a["avg"], "yearly": a["yearly"]}
                 rows.append(r)
                 print(f"[ALT] {lab:<22} 전체 {r['total']:>6}% 앞 {r['h1']:>6}% 뒤 {r['h2']:>6}% 낙폭 {r['mdd']:>6}% 거래 {r['n']:>3} (연 {r['per_yr']}) 승률 {r['win']:>5}% 평균 {r['avg']:>5}% {r['yearly']}")
-            jsave(os.path.join(DOCS_DATA, "altgrid" + ("_6y" if os.environ.get("BT_NOFILTER") else "") + ".json"), rows)
+            jsave(os.path.join(DOCS_DATA, ("watchgrid" if os.environ.get("ALTSIG") == "watch" else "altgrid") + ("_6y" if os.environ.get("BT_NOFILTER") else "") + ".json"), rows)
             return
         if os.environ.get("SLOTGRID"):
             rows = []
