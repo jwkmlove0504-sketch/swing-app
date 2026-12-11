@@ -1976,6 +1976,8 @@ def update_my(M, s, full=False, hm=0):
     today = now_kst().strftime("%Y%m%d")
     flags = M.setdefault("flags", {})
     for p in M["positions"]:
+        if not p.get("name") or str(p["name"]).isdigit():
+            p["name"] = stock_name(p["code"])
         try:
             ind = Ind(get_candles(p["code"], 130))
         except Exception:

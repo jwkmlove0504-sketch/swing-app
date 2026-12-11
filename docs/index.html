@@ -472,7 +472,7 @@ function srvView(){if(!MY||!MY.positions)return null;const seen=new Set(MY.seen|
   else if(o.act==='sell'){const x=P.find(y=>y.id===o.pid);if(x){x.qty-=Math.min(o.qty||x.qty,x.qty);if(x.qty<=1e-9)P=P.filter(y=>y!==x)}}
   else if(o.act==='del')P=P.filter(y=>y.id!==o.target)});return P}
 function srvOf(kind,code){const V=srvView();return V?V.find(x=>x.kind===SK[kind]&&x.code===code):null}
-function localAll(){const L=[];Object.entries(hold()).forEach(([c,h])=>{if(h.price&&!h.skip)L.push({kind:'swing',code:c,name:h.name||c,price:+h.price,qty:+h.qty||0,date:d8(h.date),sold:h.sold})});
+function localAll(){const L=[];Object.entries(hold()).forEach(([c,h])=>{if(h.price&&!h.skip)L.push({kind:'swing',code:c,name:(h.name&&!/^\d+$/.test(h.name)?h.name:(knownStocks()[c]||{}).name)||c,price:+h.price,qty:+h.qty||0,date:d8(h.date),sold:h.sold})});
  luholds().forEach(h=>L.push({kind:'lu',code:h.code,name:h.name,price:+h.price,qty:+h.qty||0,date:d8(h.date)}));
  Object.entries(qhold()).forEach(([c,h])=>L.push({kind:'long',code:c,name:h.name||(qFind(c)||{}).name||c,price:+h.price,qty:+h.qty||0,date:d8(h.date)}));return L}
 let SYNCED=false;
