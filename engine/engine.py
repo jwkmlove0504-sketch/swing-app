@@ -1904,9 +1904,19 @@ def process_inbox(M):
         try:
             if act == "buy":
                 code = re.sub(r"\D", "", str(a["code"]))[:6].zfill(6)
-                M["positions"].append({"id": cid, "code": code, "name": a.get("name") or stock_name(code),
-                                       "kind": a.get("kind", "swing"), "price": float(a["price"]), "qty": float(a["qty"]),
-                                       "date": a.get("date") or now_kst().strftime("%Y-%m-%d")})
+                if not any(p["id"] == cid for p in M["positions"]):
+                    M["positions"].append({"id": cid, "code": code, "name": a.get("name") or stock_name(code),
+                                           "kind": a.get("kind", "swing"), "price": float(a["price"]), "qty": float(a["qty"]),
+                                           "date": a.get("date") or now_kst().strftime("%Y-%m-%d")})
+            elif act == "edit":
+                pos = next((p for p in M["positions"] if p["id"] == a.get("pid")), None)
+                if pos:
+                    pos["price"], pos["qty"] = float(a["price"]), float(a["qty"])
+                    if a.get("date"):
+                        pos["date"] = a["date"]
+                    for k in ("stop", "target", "trail_on"):
+                        pos.pop(k, None)
+                    M["flags"] = {k: v for k, v in M.get("flags", {}).items() if not k.startswith(pos["id"] + "-")}
             elif act == "sell":
                 pos = next((p for p in M["positions"] if p["id"] == a.get("pid")), None)
                 if pos:
@@ -2016,6 +2026,28 @@ def update_my(M, s, full=False, hm=0):
                     push(f"🟠 내 종목 데드크로스: {p['name']}", f"{p['pct']:+.1f}% · 추세가 꺾였어요 → 매도하세요", 5, ["warning"])
             elif ind.ma5[i] < ind.ma20[i]:
                 p["status"], p["level"] = "주의: 5일선 < 20일선", "warn"
+        elif p["kind"] == "lu":
+            p["stop"] = int(p["price"] * 0.93)
+            p["target"] = int(p["price"] * 1.15)
+            bd = str(p.get("date", "")).replace("-", "")
+            held = sum(1 for d in ind.d if d > bd)
+            if px <= p["stop"]:
+                p["status"], p["level"] = "손절가(−7%) 도달", "sell"
+                if not flags.get(key("stop")):
+                    flags[key("stop")] = today
+                    push(f"🔴 내 단타 손절: {p['name']}", f"현재 {px:,.0f}원 ({p['pct']:+.1f}%) · 손절가 {p['stop']:,}원 → 매도하세요", 5, ["warning"])
+            elif px >= p["target"]:
+                p["status"], p["level"] = "+15% 도달 — 전량 판매", "take"
+                if not flags.get(key("tgt")):
+                    flags[key("tgt")] = today
+                    push(f"🟢 내 단타 +15%: {p['name']}", f"현재 {px:,.0f}원 ({p['pct']:+.1f}%) → 전량 매도하세요", 5, ["moneybag"])
+            elif held >= 1:
+                p["status"], p["level"] = "오늘 15:20 전 전량 정리", "sell"
+                if hm >= 1500 and not flags.get(key("time")):
+                    flags[key("time")] = today
+                    push(f"⏱ 내 단타 정리: {p['name']}", f"{p['pct']:+.1f}% · 15:20 전에 전량 매도하세요", 5, ["hourglass"])
+            else:
+                p["status"], p["level"] = "다음 거래일: +15% 알림이면 전량 · 아니면 15:20 전 정리", "ok"
         elif p["kind"] == "quality" and full:
             try:
                 rep = build_report(p["code"], p["name"], "", "quality")
@@ -2053,7 +2085,7 @@ def update_my(M, s, full=False, hm=0):
     cost = sum(p["price"] * p["qty"] for p in M["positions"])
     val = sum(p.get("value", p["price"] * p["qty"]) for p in M["positions"])
     M["summary"] = {"cost": round(cost), "value": round(val), "unreal": round(val - cost), "realized": M.get("realized", 0),
-                    "by_kind": {k: round(sum(p.get("value", 0) for p in M["positions"] if p["kind"] == k)) for k in ("swing", "quality", "etf")}}
+                    "by_kind": {k: round(sum(p.get("value", 0) for p in M["positions"] if p["kind"] == k)) for k in ("swing", "lu", "quality", "etf")}}
     # 월별 실현손익
     mon = {}
     for t in M["trades"]:
