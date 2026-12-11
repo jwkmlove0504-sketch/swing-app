@@ -91,15 +91,15 @@ def run():
     sig, traj = [], {}
     for code, (u, ind) in data.items():
         ix = idx.get(u[2])
-        last = -99
+        last = {"strong": -99, "watch": -99}
         for i in range(125, len(ind.c) - 1):
             g, d = E.signal(ind, i, s)
             if g not in ("strong", "watch"):
                 continue
-            if i - last <= 10:          # 같은 종목이 며칠 연속 신호 → 첫날만 (중복 집계 방지)
-                last = i
+            if i - last[g] <= 10:       # 같은 종목·같은 종류가 며칠 연속 → 첫날만 (중복 집계 방지)
+                last[g] = i
                 continue
-            last = i
+            last[g] = i
             day = ind.d[i]
             if E.light_of(ix, ix.pos.get(day) if ix else None) == "red" or B.get(day, 100) < s.get("breadth60_min", 40):
                 continue
