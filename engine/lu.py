@@ -202,8 +202,10 @@ def lu_run(force=False):
         except Exception:
             r["bad"] = []
         r["ok"] = r["new_high"] and r["at_close"] and not r["bad"] and amt >= 50
+        # 2순위 (2026-12-11 검증): 상한가 마감 + 거래대금 50억↑ + 악재 없음 + 상장 1년↑, 신고가는 아님 → 6년 2,011회 승률 66.6% · 평균 +4.8% (매년 +3.6~5.9%)
+        r["ok2"] = (not r["ok"]) and r["at_close"] and not r["bad"] and amt >= 50 and len(cs) >= 250
         cands.append(r)
-    cands.sort(key=lambda r: (not r["ok"], -r["amt"]))
+    cands.sort(key=lambda r: (not r["ok"], not r.get("ok2"), -r["amt"]))
     for r in cands[:15]:
         try:
             r.update(catalyst(r["code"], today))
@@ -218,7 +220,8 @@ def lu_run(force=False):
     S["date"] = today
     S["cands"] = cands[:12]
     S["updated"] = now.strftime("%Y-%m-%d %H:%M")
-    ok = [r for r in cands if r["ok"]][:N_PICK]
+    ok = [dict(r, tier="1순위") for r in cands if r["ok"]][:N_PICK]
+    ok += [dict(r, tier="2순위") for r in cands if r.get("ok2")][:N_PICK - len(ok)]
     S["prev"] = [x for x in (S.get("picks") or []) if x.get("date") != today]
     picks = []
     for p in ok:
@@ -227,16 +230,18 @@ def lu_run(force=False):
                       "amt": p["amt"], "vr": p["vr"], "young": p["days"] < 250,
                       "stop": _tick_down(e * (1 - STOP / 100)), "half": _tick_down(e * 1.15), "gap": _tick_down(e * (1 + GAP / 100)), "lu_next": _tick_down(e * 1.3),
                       "open_max": _tick_down(e * 1.10), "cat": p.get("cat"), "disc": p.get("disc", []),
-                      "news": p.get("news", []), "themes": p.get("themes", [])})
+                      "news": p.get("news", []), "themes": p.get("themes", []), "tier": p["tier"]})
     S["picks"] = picks
+    S["tiers"] = {"1순위": {"win": 68.6, "avg": 5.97, "n": 1186, "gap5": 50.1, "hit15": 53.2, "stop": 33.3, "desc": "상한가 + 52주 신고가 + 거래대금 50억↑ + 악재 없음"},
+                  "2순위": {"win": 66.6, "avg": 4.84, "n": 2011, "gap5": 49.0, "hit15": 45.4, "stop": 34.9, "desc": "상한가 + 거래대금 50억↑ + 악재 없음 (신고가 아님)"}}
     S["pick"] = picks[0] if picks else None
     if picks:
         for pk in picks:
             S["history"].insert(0, dict(pk))
         S["history"] = S["history"][:80]
-        E.push(f"⚡ 내일 상한가 후보 {len(picks)}종목: " + ", ".join(x["name"] for x in picks),
+        E.push(f"⚡ 단타 후보 {len(picks)}종목: " + ", ".join(x["name"] + ("(2순위)" if x["tier"] == "2순위" else "") for x in picks),
                " / ".join(f"{x['name']} 종가 {x['price']:,.0f}원·손절 {x['stop']:,}원" for x in picks) +
-               f" · 18:00까지 시간외로 사거나 내일 시초가 0~+10%일 때만 · 단타 금액의 1/{N_PICK}씩 · +15% 알림 오면 전량 매도 · 내일 15:20 전 정리 (고위험)", 3, ["zap"])
+               f" · 18:00까지 시간외로 사거나 내일 시초가 0~+10%일 때만 · 단타 금액의 1/{N_PICK}씩 · 내일 시초가 +5%↑ 또는 +15% 알림이면 전량 · 15:20 전 정리 (고위험)", 3, ["zap"])
     else:
         S["history"].insert(0, {"date": today, "none": True})
         S["history"] = S["history"][:80]
