@@ -569,8 +569,8 @@ def tick(force_scan=False, preview=False):
                   (f"빈 자리 없음 ({s['slots']}종목 보유 중)" if free <= 0 else "조건 맞는 종목 없음")
             alert("info", f"오늘 매수 추천 없음 · {why}")
 
-    # 내 계좌: 수신함 처리 + 보유 감시 (우량주 매도 판단은 하루 1번)
-    if in_session:
+    # 내 계좌: 수신함 처리 + 보유 감시 (우량주 매도 판단은 하루 1번) — 장 마감 뒤 16:00까지 종가 반영
+    if trading_day and 900 <= hm <= 1600:
         try:
             full = st["flags"].get("myfull") != today and hm >= 1040
             if full:
@@ -2128,7 +2128,7 @@ def light_txt(l):
 def inbox_run():
     now = now_kst()
     hm = now.hour * 100 + now.minute
-    if MODE == "inbox" and now.weekday() < 5 and 900 <= hm <= 1555:
+    if MODE == "inbox" and now.weekday() < 5 and 900 <= hm < 1530:
         st = jload(os.path.join(DOCS_DATA, "state.json"), {})
         if st.get("updated"):
             last = datetime.strptime(st["updated"], "%Y-%m-%d %H:%M").replace(tzinfo=KST)
