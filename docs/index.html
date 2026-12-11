@@ -271,7 +271,7 @@ details.fold>.fb h3{font-size:13px;color:var(--t3);margin:14px 0 8px;font-weight
 
   <div class="card"><b>📖 주식 용어 사전</b><div class="mut" style="font-size:13px;margin-top:4px">앱 곳곳의 <span class="tm">점선 글자</span>를 눌러도 뜻이 나와요.</div><input class="gsrch" id="gq" placeholder="용어 검색 (예: PER, 손절)" oninput="drawGloss()"><div id="glist"></div></div>
   <div class="card"><b>🔵 스윙 — 사는 법 (3단계)</b>
-   <ol><li><b>알림 받기</b>: "🔵 매수 추천" 또는 "🟡 관심 매수"(공격형: 매수 신호 다음 순서, 빈 칸이 있을 때만) 알림이 오면 앱을 엽니다. 둘 다 사고파는 규칙은 같아요.</li>
+   <ol><li><b>알림 받기</b>: "🔵 매수 추천 OOO" 알림이 오면 앱을 엽니다. 「관심」 종목은 참고용이에요 (종목별 과거 평균이 마이너스라 자동 매수 알림은 보내지 않아요).</li>
    <li><b>사기</b>: 카카오에서 알림 속 가격 근처로, 홈 화면에 나온 수량만큼 삽니다. 가격이 +3% 넘게 올라 있으면 건너뛰세요.</li>
    <li><b>기록·설정</b>: "오늘 할 일"의 <b>사기</b>를 눌러 실제 산 가격·수량 입력 → 카카오 <b>자동 감시 주문에 손절가</b>(화면에 나온 −5% 가격) 설정.</li></ol></div>
   <div class="card"><b>🔴 스윙 — 파는 법</b>
@@ -721,7 +721,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261211174008';
+const VERSION='20261211174909';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -1051,7 +1051,7 @@ function swProb(type){if(!FC||!FC.swing)return null;const b=MK&&MK.breadth?fbB(M
 function luProb(P){const T=(LU&&LU.tiers)||{},t=P.tier||'1순위';return T[t]||(t==='1순위'?{win:LUSC.win,avg:LUSC.avg,n:LUSC.n}:null)}
 function todayPicks(){const HC=heldCodes(),out=[];
  if(ST){(ST.picks||[]).filter(c=>!HC.has(c.code)).forEach(c=>out.push({k:'swing',t:'매수 신호',c,p:swProb('strong')}));
-  (ST.watch||[]).filter(c=>!HC.has(c.code)).forEach(c=>out.push({k:'swing',t:'관심',c,p:swProb('watch')}))}
+  (ST.watch||[]).filter(c=>!HC.has(c.code)).forEach(c=>out.push({k:'swing',t:'관심 · 참고',c,p:swProb('watch')}))}
  const L=[];if(LU){const td=ymd(kst());(luPicks()||[]).filter(P=>!HC.has(P.code)).forEach(P=>L.push({k:'lu',t:P.tier&&P.tier!=='1순위'?'단타 2순위':'단타',c:P,p:luProb(P)}))}
  return {S:out.slice(0,3),L:L.slice(0,2)}}
 function drawToday(){const el=$('#today');if(!el)return;const {S,L}=todayPicks();if(!S.length&&!L.length){el.innerHTML='';return}
@@ -1127,7 +1127,7 @@ function drawPicks(){if(!ST)return;const mw=$('#modelwrap');if(seg==='model'){mw
   $('#mysw').innerHTML=M.length?M.map(holdRow).join(''):'<div class="hr mut" style="text-align:center">아직 기록한 스윙 보유가 없어요 · 매수 신호에서 「구매」를 누르거나 홈 ＋추가</div>';return}mw.style.display='none';
  const HC=heldCodes(),L=(ST[seg]||[]).filter(c=>seg==='rejected'||!HC.has(c.code));
  if(seg==='rejected'){$('#picks').innerHTML=L.length?`<p class="note" style="margin-top:0">차트 신호는 났지만 실적·부채·공시·PER/PBR 기준에서 탈락한 종목입니다.</p>`+L.map(c=>`<div class="card pick"><div class="score" style="background:rgba(255,90,95,.12);color:var(--red)">✕</div><div class="i"><div class="nm">${c.name} <span class="mut" style="font-size:12px;font-weight:400">${c.kind}</span></div><div class="sub">${c.why.join(' · ')}</div></div><div class="p">${num(c.price)}</div></div>`).join(''):'<div class="card empty">걸러진 종목이 없습니다.</div>';return}
- const wnote=seg==='watch'&&L.length?`<p class="note" style="margin-top:0">🟡 <b>공격형</b>: 매수 신호를 먼저 채우고, 빈 칸이 남으면 이 관심 종목도 점수 순으로 <b>「관심 매수」 알림</b>이 와요. 정배열 직전(5일선이 20일선 위)이라 조금 일찍 들어가는 거예요.</p>`:'';
+ const wnote=seg==='watch'&&L.length?`<p class="note" style="margin-top:0">관심 = 매수 신호 직전 종목(정배열만 덜 됨). 과거 종목별 결과는 평균 마이너스라 <b>참고용</b>이에요. 정배열이 되면 「매수 신호」로 올라가며 알림이 와요.</p>`:'';
  $('#picks').innerHTML=L.length?wnote+L.map(c=>`<div class="card pick" onclick="${repFor(c.code,'swing')?`openRep('${c.code}','swing')`:''}"><div class="score">${c.score}</div><div class="i"><div class="nm">${c.name}${(hold()[c.code]||{}).price&&!(hold()[c.code]||{}).sold?' <span class="tag ok">📌 보유 중</span>':''}</div>
  <div class="sub">${c.market} · 고점까지 +${c.upside}% · 거래량 ${c.vr}배 · ${c.gc==0?'오늘':c.gc+'일 전'} 골든크로스</div>
  ${c.per!=null||c.debt!=null?`<div class="chips" style="margin-top:6px"><span class="chip ok">흑자</span>${c.per!=null?`<span class="chip">PER ${c.per}</span>`:''}${c.pbr!=null?`<span class="chip">PBR ${c.pbr}</span>`:''}${c.debt!=null?`<span class="chip">부채 ${c.debt}%</span>`:''}<span class="chip ok">악재공시 없음</span></div>`:''}
