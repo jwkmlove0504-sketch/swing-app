@@ -93,7 +93,7 @@ def run():
         ix = idx.get(u[2])
         for i in range(125, len(ind.c) - 1):
             g, d = E.signal(ind, i, s)
-            if g != "strong":
+            if g not in ("strong", "watch"):
                 continue
             day = ind.d[i]
             if E.light_of(ix, ix.pos.get(day) if ix else None) == "red" or B.get(day, 100) < s.get("breadth60_min", 40):
@@ -101,14 +101,21 @@ def run():
             o, r, n, path = sim(ind, i)
             if o is None:
                 continue
-            sig.append({"d": day, "b": B.get(day), "sc": d["score"], "o": o, "r": r, "n": n})
+            sig.append({"d": day, "b": B.get(day), "sc": d["score"], "o": o, "r": r, "n": n, "g": g})
+            if g != "strong":
+                continue
             seen = set()
             for pr in path:           # 보유 중 어느 날이든 '지금 수익률' 구간 → 최종 결과 (종목당 구간별 1번)
                 bk = bucket_r(pr)
                 if bk and bk not in seen:
                     seen.add(bk)
                     traj.setdefault(bk, []).append((o, r, n))
+    wsig = [x for x in sig if x["g"] == "watch"]
+    sig = [x for x in sig if x["g"] == "strong"]
     rows = [(x["o"], x["r"], x["n"]) for x in sig]
+    wby = {}
+    for x in wsig:
+        wby.setdefault(bucket_b(x["b"]), []).append((x["o"], x["r"], x["n"]))
     by_mkt = {}
     for x in sig:
         by_mkt.setdefault(bucket_b(x["b"]), []).append((x["o"], x["r"], x["n"]))
@@ -117,7 +124,8 @@ def run():
         by_sc.setdefault("80+" if x["sc"] >= 80 else "-79", []).append((x["o"], x["r"], x["n"]))
     swing = {"base": agg(rows), "by_mkt": {k: agg(v) for k, v in sorted(by_mkt.items())},
              "by_score": {k: agg(v) for k, v in by_sc.items()},
-             "traj": {k: agg(v) for k, v in traj.items()}}
+             "traj": {k: agg(v) for k, v in traj.items()},
+             "watch": {"base": agg([(x["o"], x["r"], x["n"]) for x in wsig]), "by_mkt": {k: agg(v) for k, v in sorted(wby.items())}}}
     print("[예보 스윙]", swing["base"], {k: (v["n"], v["tp"], v["sl"]) for k, v in swing["by_mkt"].items()})
 
     # 3) 시장 다음 20일
