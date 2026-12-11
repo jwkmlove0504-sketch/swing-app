@@ -673,9 +673,97 @@ def scan(s):
     return picks[:15], watch[:15], rejected[:30]
 
 
+# ─────────────── 확률 순위 연구 ───────────────
+def rank_study(data, strong, watch, days, s, okf, B60, runp):
+    """후보(매수 신호+관심)를 '과거 비슷한 신호의 평균 결과(EV)'로 순위 → 기존 순위(신호 우선·점수)와 비교. 앞 기간 학습→뒤 기간 검증, 반대도"""
+    order = {c: k for k, c in enumerate(data)}
+
+    def feats(code, i, typ):
+        ind = data[code][1]
+        c = ind.c[i]
+        drop = (c / max(ind.h[i - 119:i + 1]) - 1) * 100
+        reb = (c / min(ind.l[i - 59:i + 1]) - 1) * 100
+        vr = ind.v[i] / ind.vma20[i] if ind.vma20[i] else 0
+        b = B60.get(ind.d[i], 0.5) * 100
+        rk = order.get(code, 9999)
+        return {"type": typ, "drop": "-40↓" if drop <= -40 else "-30~-40" if drop <= -30 else "-20~-30",
+                "reb": "0~10" if reb < 10 else "10~18" if reb < 18 else "18↑",
+                "vr": "<1" if vr < 1 else "1~1.5" if vr < 1.5 else "1.5~3" if vr < 3 else "3↑",
+                "mkt": "40~50" if b < 50 else "50~60" if b < 60 else "60~70" if b < 70 else "70↑",
+                "size": "대형" if rk < 300 else "중형" if rk < 800 else "소형",
+                "m20": "상승" if ind.ma20[i - 5] and ind.ma20[i] > ind.ma20[i - 5] else "하락"}
+
+    def sim(code, i):
+        ind = data[code][1]
+        e = ind.c[i]
+        for k in range(i + 1, min(len(ind.c), i + 121)):
+            o, h, l, c = ind.o[k], ind.h[k], ind.l[k], ind.c[k]
+            if o <= e * 0.95:
+                return o / e - 1
+            if l <= e * 0.95:
+                return -0.05
+            if h >= e * 1.2:
+                return max(o / e - 1, 0.2)
+            if ind.dead(k):
+                return c / e - 1
+        return None
+    rows = []
+    for typ, src in (("매수신호", strong), ("관심", watch)):
+        for day, lst in src.items():
+            for sc, code, i in lst:
+                r = sim(code, i)
+                if r is not None:
+                    rows.append({"d": day, "code": code, "i": i, "sc": sc, "typ": typ, "f": feats(code, i, typ), "r": r})
+    print(f"[순위] 후보 {len(rows)}건")
+    mid = days[len(days) // 2]
+
+    def train(rs):
+        base = sum(x["r"] for x in rs) / len(rs)
+        M = {}
+        for x in rs:
+            for k, v in x["f"].items():
+                a = M.setdefault((k, v), [0, 0.0])
+                a[0] += 1
+                a[1] += x["r"]
+        return base, {kv: (n, t / n) for kv, (n, t) in M.items()}
+
+    def ev(model, f):
+        base, M = model
+        e = base
+        for kv in f.items():
+            if kv in M:
+                n, m = M[kv]
+                e += (m - base) * n / (n + 80)
+        return e
+    out = []
+    for lab, tr, te in (("앞 학습→뒤 검증", lambda d: d < mid, lambda d: d >= mid), ("뒤 학습→앞 검증", lambda d: d >= mid, lambda d: d < mid)):
+        model = train([x for x in rows if tr(x["d"])])
+        tdays = [d for d in days if te(d)]
+        base_, M = model
+        print(f"[순위] {lab} 학습 평균 {base_*100:.2f}% · 요소별:", {f"{k}={v}": f"{m*100:+.1f}%({n})" for (k, v), (n, m) in sorted(M.items())})
+        cur, evo, evp = {}, {}, {}
+        for x in rows:
+            if not te(x["d"]):
+                continue
+            e = ev(model, x["f"])
+            cur.setdefault(x["d"], []).append((x["sc"] + (1000 if x["typ"] == "매수신호" else 0), x["code"], x["i"]))
+            evo.setdefault(x["d"], []).append((e, x["code"], x["i"]))
+            if e > base_:
+                evp.setdefault(x["d"], []).append((e, x["code"], x["i"]))
+        for vlab, sg in (("현재 순위(신호 우선·점수)", cur), ("확률 순위(EV 높은 순)", evo), ("확률 순위 + 평균 이상만", evp)):
+            a = runp(data, sg, tdays, s, s["stop_pct"], s["target_pct"], ok=okf)
+            print(f"[순위] {lab} · {vlab:<22} 전체 {a['total']:>6}% 낙폭 {a['mdd']:>6}% 거래 {a['n']:>3} 승률 {a['win']:>5}% 평균 {a['avg']:>5}% {a['yearly']}")
+            out.append({"split": lab, "rule": vlab, **{k: a[k] for k in ("total", "mdd", "n", "win", "avg", "yearly")}})
+    model = train(rows)
+    jsave(os.path.join(DOCS_DATA, "rankmodel.json"), {"updated": now_kst().strftime("%Y-%m-%d %H:%M"), "n": len(rows), "base": model[0],
+          "levels": {f"{k}|{v}": [n, m] for (k, v), (n, m) in model[1].items()}, "test": out})
+
+
 # ─────────────── 백테스트 ───────────────
 def backtest():
     s = cfg()
+    if os.environ.get("BT_PAGES"):
+        s["universe_pages"] = int(os.environ["BT_PAGES"])
     t0 = time.time()
     uni = get_universe(s["universe_pages"])
     print(f"[백테스트] {len(uni)}종목 시세 수집")
@@ -880,6 +968,8 @@ def backtest():
                         have = {c for _, c, _ in out.get(day, [])}
                         out.setdefault(day, []).extend((sc + (1000 if n == 0 else 0), c, i) for sc, c, i in lst if c not in have)
                 return out
+            if os.environ.get("ALTSIG") == "rank":
+                return rank_study(data, base, A["W"], days, s, F["폭60≥40%"], B60, run_portfolio)
             if os.environ.get("ALTSIG") == "watch":
                 Vs = [("현재: 매수 신호만", base), ("관심도 매수 (현재 우선)", union(base, A["W"])), ("관심만", A["W"]),
                       ("관심 중 20일선 상승만 추가", union(base, A["W2"]))]
