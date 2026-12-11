@@ -11,7 +11,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,6 +20,7 @@ jobs:
       - run: python engine/engine.py longtest || true
       - run: python engine/engine.py qcheck || true
       - run: python engine/engine.py weekly || true
+      - run: python engine/forecast.py || true
       - name: save
         run: |
           git config user.name "swing-bot"
