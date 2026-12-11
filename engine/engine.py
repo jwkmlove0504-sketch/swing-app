@@ -542,7 +542,9 @@ def tick(force_scan=False, preview=False):
         if weak and picks and not preview and not paused:
             alert("info", f"⏸ 시장 폭 약함: 60일선 위 종목 {b60:.0f}% (기준 {bmin}%) — 오늘 매수 신호 {len(picks)}개는 쉬어 갑니다")
             push("⏸ 오늘은 매수 쉬기", f"60일선 위 종목이 {b60:.0f}%뿐이라(기준 {bmin}%) 대부분 종목이 약한 장이에요. 매수 신호 {len(picks)}개는 건너뜁니다.", 3, ["pause_button"])
-        for c in ([] if (preview or paused or weak) else picks):
+        # 2026-12-11 채택(공격형): 매수 신호를 먼저 채우고, 빈 칸이 남으면 관심 종목(정배열 직전)도 매수 — 두 기간 모두 수익↑
+        cand = picks + ([dict(w, _w=1) for w in watch] if s.get("watch_buy") else [])
+        for c in ([] if (preview or paused or weak) else cand):
             if free <= 0:
                 break
             mkt_light = market.get(c["market"].lower(), {}).get("light", "yellow")
@@ -560,7 +562,7 @@ def tick(force_scan=False, preview=False):
             held.add(c["code"])
             free -= 1
             added.append(pos)
-            title = f"🔵 매수 추천: {c['name']}"
+            title = f"{'🟡 관심 매수' if c.get('_w') else '🔵 매수 추천'}: {c['name']}"
             msg = f"{won(c['price'])} 근처 · 투자금의 1/{s['slots']} · 손절 {won(pos['stop'])}(−{s['stop_pct']}%) · " + exit_rule_txt(s, pos["target"])
             push(title, msg, 5, ["chart_with_upwards_trend"])
             alert("buy", f"{title} — {msg}")

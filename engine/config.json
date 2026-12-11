@@ -24,5 +24,6 @@
   "on": false,
   "capital": 0
  },
- "breadth60_min": 40
+ "breadth60_min": 40,
+ "watch_buy": true
 }
