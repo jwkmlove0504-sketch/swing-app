@@ -4,7 +4,7 @@
  조건 (6년 연구에서 가장 나았던 조합): 오늘 상한가 마감 + 52주 신고가 + 최근 90일 악재 공시 없음
           + ETF·ETN·우선주·스팩 제외 + 거래대금 50억 이상 → 거래대금 1위
  과거 통계(1,480회, 오늘 종가 매수): 다음날 상한가 15.7% · 평균 +4.4% · 중간값 +1.4% · 하위10% −12% · 최악 −47%
- 규칙: 시간외 종가(15:40~16:00) 매수 또는 다음날 시초가 0~+10%일 때만 / 손절 −7% / +15% 전량 매도 / 다음날 15:20 전 정리 / 최대 2종목
+ 규칙: 시간외 종가(15:40~16:00) 매수 또는 다음날 시초가 0~+10%일 때만 / 손절 −7% / 다음날 시초가 +5%↑면 시초가 전량 / +15% 전량 매도 / 다음날 15:20 전 정리 / 최대 2종목
  결과: docs/data/lu.json (실제 성적 누적)
 """
 import os
@@ -53,7 +53,9 @@ def _grade(prev, cs):
     # 규칙대로 했을 때 (종가 매수 → 손절 −5% / +15% 전량 / 종가 정리) 대략 수익
     lo, hi = n["l"] / e - 1, n["h"] / e - 1
     st = STOP / 100
-    if n["o"] / e - 1 <= -st:
+    if n["o"] / e - 1 >= GAP / 100:                 # 2026-12-11 채택: 시초가 +5%↑면 시초가 전량
+        r = n["o"] / e - 1
+    elif n["o"] / e - 1 <= -st:
         r = n["o"] / e - 1
     elif lo <= -st:
         r = -st
@@ -64,6 +66,8 @@ def _grade(prev, cs):
     prev["ret_rule"] = round(r * 100 - 0.3, 1)
     return True
 
+
+GAP = 5  # 다음날 시초가가 +5% 이상이면 시초가(동시호가)에 전량 매도 — 6년 모든 해에서 개선 (승률 58→68%, 평균 +5.0→+5.5%)
 
 GOOD = ("공급계약", "수주", "영업실적", "잠정", "실적", "무상증자", "자기주식", "자사주", "특허", "품목허가", "허가", "승인",
         "임상", "인수", "합병", "신규시설", "투자판단", "기술이전", "라이선스", "MOU", "협약")
@@ -119,6 +123,13 @@ def lu_run(force=False):
     today = now.strftime("%Y%m%d")
     hm = now.hour * 100 + now.minute
     lasts = [x for x in (S.get("picks") or ([S["pick"]] if S.get("pick") else [])) if x.get("date") != today]
+    # 아침 알림 (08:30~09:00 1번): 동시호가 예상 체결가가 +5% 이상이면 시장가 전량 매도 주문
+    if lasts and 830 <= hm < 900 and S.get("am") != today and not force:
+        S["am"] = today
+        E.push("⚡ 단타 아침 확인: " + ", ".join(x["name"] for x in lasts),
+               "08:55쯤 카카오 예상 체결가 확인 → " + " · ".join(f"{x['name']} {_tick_down(x['price'] * (1 + GAP / 100)):,}원 이상이면 시장가 전량 판매" for x in lasts)
+               + " (시초가에 체결돼요). 아니면 평소대로 +15% 알림·15:20 정리", 4, ["sunrise"])
+        E.jsave(path, S)
     # 다음날 정리 알림 (15:05 이후 1번)
     if lasts and hm >= 1505 and S.get("reminded") != today and not force:
         S["reminded"] = today
@@ -135,6 +146,10 @@ def lu_run(force=False):
                     continue
                 last["now"] = {"p": x["c"], "h": x["h"], "l": x["l"], "o": x["o"], "t": now.strftime("%H:%M")}
                 fl = last.setdefault("flags", {})
+                if x["o"] >= last["price"] * (1 + GAP / 100) and not fl.get("gap") and hm <= 930:
+                    fl["gap"] = 1
+                    E.push(f"🟢 단타 시초가 +{(x['o'] / last['price'] - 1) * 100:.0f}%: {last['name']}",
+                           f"시초가 {x['o']:,}원 — 규칙: 시초가 +{GAP}% 이상이면 전량 매도. 아직 안 팔았다면 지금 판매하세요", 5, ["moneybag"])
                 if x["l"] <= last["stop"] and not fl.get("stop"):
                     fl["stop"] = 1
                     E.push(f"🔴 단타 손절선: {last['name']}", f"{last['stop']:,}원(−{STOP}%) 도달 — 샀다면 카카오 자동 손절을 확인하세요", 5, ["warning"])
@@ -210,7 +225,7 @@ def lu_run(force=False):
         e = p["price"]
         picks.append({"date": today, "code": p["code"], "name": p["name"], "market": p["market"], "price": e,
                       "amt": p["amt"], "vr": p["vr"], "young": p["days"] < 250,
-                      "stop": _tick_down(e * (1 - STOP / 100)), "half": _tick_down(e * 1.15), "lu_next": _tick_down(e * 1.3),
+                      "stop": _tick_down(e * (1 - STOP / 100)), "half": _tick_down(e * 1.15), "gap": _tick_down(e * (1 + GAP / 100)), "lu_next": _tick_down(e * 1.3),
                       "open_max": _tick_down(e * 1.10), "cat": p.get("cat"), "disc": p.get("disc", []),
                       "news": p.get("news", []), "themes": p.get("themes", [])})
     S["picks"] = picks
