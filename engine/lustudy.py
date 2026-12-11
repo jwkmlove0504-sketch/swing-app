@@ -96,6 +96,8 @@ def split_main():
         if not any(any(w in t for w in E.BAD_WORDS) and "무상" not in t for d, t in ds if lim <= d <= e["d"]):
             ev2.append(e)
     print(f"[분할익절] 대상 {len(ev2)}건 · {time.time()-t0:.0f}초")
+    if os.environ.get("LS_MODE") == "gap":
+        return gap_eval(ev2)
     R = {
         "현재: 15% 전량": lambda e: exit_ret(e["e"], e["n"], e["n2"], (15, 7, False)),
         "15% 절반 + 29% 절반(못 가면 종가)": lambda e: split_ret(e["e"], e["n"], e["n2"], 15, 29, 7),
@@ -131,8 +133,60 @@ def split_main():
     E.jsave(os.path.join(E.DOCS_DATA, "lusplit.json"), {"rows": out, "hit15": round(h15/len(ev2)*100, 1), "hit29": round(hit29/len(ev2)*100, 1)})
 
 
+def gap_ret(e, n, n2, st=7, tg=15, up_open=None, dn_open=None):
+    """다음날 시초가 대응: up_open% 이상 갭상승이면 시초가 전량, dn_open% 이하 갭하락이면 시초가 전량"""
+    o = n["o"]
+    if up_open is not None and o >= e * (1 + up_open / 100):
+        return o / e - 1
+    if dn_open is not None and o <= e * (1 + dn_open / 100):
+        return o / e - 1
+    return exit_ret(e, n, n2, (tg, st, False))
+
+
+def gap_eval(ev2):
+    from datetime import datetime
+    R = {"현재: 15% 전량 · 손절 7 · 종가 정리": {},
+         "시초가 +10%↑면 시초가에 전량": {"up_open": 10},
+         "시초가 +7%↑면 시초가에 전량": {"up_open": 7},
+         "시초가 +5%↑면 시초가에 전량": {"up_open": 5},
+         "시초가 −3%↓면 시초가에 정리": {"dn_open": -3},
+         "시초가 −5%↓면 시초가에 정리": {"dn_open": -5},
+         "시초가 +10%↑ 전량 / −5%↓ 정리": {"up_open": 10, "dn_open": -5}}
+    by_day = {}
+    for e in ev2:
+        by_day.setdefault(e["d"], []).append(e)
+    days = sorted(by_day)
+    out = []
+    for rn, kw in R.items():
+        for wk in (None, "금요일 매수 제외"):
+            eq, peak, mdd, rets, yearly = 1.0, 1.0, 0.0, [], {}
+            for d in days:
+                if wk and datetime.strptime(d, "%Y%m%d").weekday() == 4:
+                    continue
+                c = sorted(by_day[d], key=lambda e: -e["amt"])[:2]
+                rs = [gap_ret(e["e"], e["n"], e["n2"], **kw) - COST for e in c]
+                rets += rs
+                day_r = sum(rs) / 2
+                eq *= 1 + day_r
+                peak = max(peak, eq)
+                mdd = min(mdd, eq / peak - 1)
+                yearly[d[:4]] = yearly.get(d[:4], 1.0) * (1 + day_r)
+            if not rets:
+                continue
+            win = sum(1 for r in rets if r > 0) / len(rets)
+            yy = {k: round((v - 1) * 100) for k, v in yearly.items()}
+            lab = rn + (" · " + wk if wk else "")
+            out.append({"rule": lab, "n": len(rets), "win": round(win * 100, 1), "avg": round(sum(rets) / len(rets) * 100, 2), "mdd": round(mdd * 100, 1), "yearly": yy})
+            print(f"[GAP] {lab:<36} {len(rets):>4}회 승률 {win*100:>5.1f}% 평균 {sum(rets)/len(rets)*100:>5.2f}% 낙폭 {mdd*100:>6.1f}% {yy}")
+    fri = [e for e in ev2 if datetime.strptime(e["d"], "%Y%m%d").weekday() == 4]
+    if fri:
+        fr = [gap_ret(e["e"], e["n"], e["n2"]) - COST for e in fri]
+        print(f"[GAP] 금요일 매수만: {len(fr)}회 평균 {sum(fr)/len(fr)*100:.2f}% 승률 {sum(1 for r in fr if r>0)/len(fr)*100:.1f}%")
+    E.jsave(os.path.join(E.DOCS_DATA, "lugap.json"), out)
+
+
 def main():
-    if os.environ.get("LS_MODE") == "split":
+    if os.environ.get("LS_MODE") in ("split", "gap"):
         return split_main()
     t0 = time.time()
     uni = E.get_universe(40)
