@@ -25,5 +25,6 @@
   "capital": 0
  },
  "breadth60_min": 40,
- "watch_buy": false
+ "watch_buy": false,
+ "breadth60_max": 70
 }

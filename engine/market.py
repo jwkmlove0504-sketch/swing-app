@@ -102,9 +102,12 @@ def market_run(force=False):
     lights = [v["light"] for v in idx.values()]
     reasons = []
     shock = any((v.get("chg") or 0) <= -3 for v in idx.values())
-    bmin = E.cfg().get("breadth60_min", 40)
+    bmin, bmax = E.cfg().get("breadth60_min", 40), E.cfg().get("breadth60_max", 101)
     if "red" in lights or last["b60"] < bmin:
         level, label = "defend", "방어 — 새로 사지 않고 쉬어 가는 날"
+    elif last["b60"] >= bmax:
+        level, label = "defend", "과열 — 너무 뜨거워 스윙은 새로 사지 않는 날"
+        reasons.append(f"60일선 위 종목 {last['b60']:.0f}% — 과열장(70%↑)에서 산 스윙 종목은 과거 성적이 나빴어요")
     elif not shock and all(l == "green" for l in lights) and last["b20"] >= 50 and last["b60"] >= 50 and (last.get("adr") or 0) >= 100:
         level, label = "attack", "공격 — 매수 신호가 오면 적극적으로"
     else:

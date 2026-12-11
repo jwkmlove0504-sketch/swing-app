@@ -291,7 +291,7 @@ details.fold>.fb h3{font-size:13px;color:var(--t3);margin:14px 0 8px;font-weight
 
   <div class="card"><b>🚦 쉬는 날을 알려주는 장치</b>
    <ul><li><b>시장 신호등</b>: 🟢 매수 가능 · 🟡 신중 · 🔴 쉬기. 빨강이면 새로 사지 않아요.</li>
-   <li><b>시장 폭 (2026-12 추가)</b>: 60일선 위에 있는 종목이 <b>40% 미만</b>이면 지수가 좋아 보여도 매수를 쉬어요. 대형주 몇 개만 오르고 대부분 종목은 약한 장을 걸러 줍니다. 과거 6년 검증: 수익 +3% → +53%, 최대 낙폭 −28% → −18%.</li>
+   <li><b>시장 폭 (2026-12 추가)</b>: 60일선 위에 있는 종목이 <b>40% 미만</b>(너무 약함)이거나 <b>70% 이상</b>(너무 뜨거움)이면 지수가 좋아 보여도 매수를 쉬어요. 대형주 몇 개만 오르고 대부분 종목은 약한 장을 걸러 줍니다. 과거 6년 검증: 수익 +3% → +53%, 최대 낙폭 −28% → −18%.</li>
    <li><b>연속 손절 브레이크</b>: 3번 연속 손절하면 2주 동안 쉬어요. 시장이 안 맞을 때 손실을 막아 줍니다.</li>
    <li><b>나쁜 회사 거르기</b>: 적자 회사, 빚이 많은 회사(부채비율 200% 초과), 최근 악재 공시(유상증자·횡령 등)가 있는 회사는 추천하지 않아요.</li></ul></div>
 
@@ -385,7 +385,7 @@ function drawMK(){const ln=$('#mkline');if(ln){if(MK&&MK.level){const L=MKL[MK.l
  const el=$('#mkcard2');if(!el)return;if(!MK||!MK.level){el.style.display='none';return}el.style.display='';const L=MKL[MK.level],b=MK.breadth||{},top=(MK.sectors_20d||[]).slice(0,2).map(x=>x.name).join(', ');
  el.innerHTML=`<div class="mk1"><span class="mkdot" style="background:${L[0]}"></span><b>오늘 시장: ${L[2]}</b><span class="mut" style="margin-left:auto;font-size:12px">${dd((MK.breadth&&MK.breadth.d)||MK.date)} 마감 · 자세히 ›</span></div>
  <div class="mk2">${MK.label.split(' — ')[1]||''}</div>
- <div class="mk3"><span>60일선 위 종목 <b style="color:${(b.b60||0)<40?'var(--red)':'var(--t1)'}">${Math.round(b.b60||0)}%</b> <span style="font-size:11px">(40% 미만 쉼)</span></span><span>ADR <b>${b.adr?Math.round(b.adr)+'%':'-'}</b></span>${top?`<span>강한 업종 <b>${top}</b></span>`:''}</div>`}
+ <div class="mk3"><span>60일선 위 종목 <b style="color:${(b.b60||0)<40?'var(--red)':'var(--t1)'}">${Math.round(b.b60||0)}%</b> <span style="font-size:11px">(40% 미만·70% 이상 쉼)</span></span><span>ADR <b>${b.adr?Math.round(b.adr)+'%':'-'}</b></span>${top?`<span>강한 업종 <b>${top}</b></span>`:''}</div>`}
 function openMK(inline){if(!MK)return '';const H=MK.hist||[],L=MKL[MK.level],T=(MK.sectors_today||[]),S=(MK.sectors_20d||[]),TH=MK.themes||[];
  const row=(nm,v,unit='%')=>`<div class="li"><span>${nm}</span><span class="${v>=0?'up':'dn'}">${sg(v,1)}</span></div>`;
  const body=`${mkView()}<details class="fold"><summary>📈 추이 · 업종 · 판단 근거</summary><div class="fb"><h3>판단 근거</h3><ul class="ol">${(MK.reasons||[]).map(r=>`<li>${r}</li>`).join('')}</ul>
@@ -393,7 +393,7 @@ function openMK(inline){if(!MK)return '';const H=MK.hist||[],L=MKL[MK.level],T=(
  <h3>${t('ADR')} · 20일 오른 종목 ÷ 내린 종목</h3><div>${spark(H.map(x=>x.adr),'var(--dn)',44,100)}<div class="mut" style="font-size:12px;margin-top:6px">점선 100%. 75% 아래는 과매도(바닥 근처일 수 있음), 120% 위는 과열(추격 조심).</div></div>
  <h3>최근 20일 강한 업종</h3><div>${S.slice(0,6).map(x=>row(x.name,x.r)).join('')}<div class="mut" style="font-size:12px;margin-top:6px">약한 업종: ${S.slice(-3).map(x=>x.name+' '+sg(x.r,0)).join(' · ')}</div></div>
  <h3>오늘 많이 오른 업종 · ${t('테마')}</h3><div>${T.slice(0,4).map(x=>row(x.name,x.chg)).join('')}${TH.slice(0,4).map(x=>row('테마 · '+x.name,x.chg)).join('')}</div>
- <p class="note" style="margin:12px 0 0">시장 판단은 지수 추세, 시장 폭, ADR을 합쳐서 정해요. 🔴 방어(신호등 빨강 또는 60일선 위 종목 40% 미만)일 때는 스윙 매수 신호를 내지 않아요. 업종·테마는 참고용이에요 — 과거 검증에서 강한 업종 종목이 꾸준히 더 좋지는 않았어요.</p></div></details>`;
+ <p class="note" style="margin:12px 0 0">시장 판단은 지수 추세, 시장 폭, ADR을 합쳐서 정해요. 🔴 방어(신호등 빨강, 또는 60일선 위 종목 40% 미만·70% 이상)일 때는 스윙 매수 신호를 내지 않아요. 업종·테마는 참고용이에요 — 과거 검증에서 강한 업종 종목이 꾸준히 더 좋지는 않았어요.</p></div></details>`;
  if(inline)return body;$('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">📊 오늘의 시장 분석</b><button class="back" onclick="closeSheet()">닫기</button></div><div style="max-height:72vh;overflow:auto">${body}</div>`;$('#sheet').classList.add('on')}
 function toggleMore(){lsSet('more',!ls('more',false));drawMore()}
 function drawMore(){const on=ls('more',false);$('#more').className=on?'':'off';$('#morebtn').textContent=on?'접기 ▴':'시장·목표·장기·알림 더 보기 ▾'}
@@ -721,7 +721,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261211181624';
+const VERSION='20261211182727';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -785,7 +785,7 @@ const GL={
   '수급':['누가 사고 누가 파는지예요. 외국인·기관·개인.','외국인과 기관이 함께 사면 좋은 신호로 봐요.'],
   '외국인':['외국 투자자(펀드 등)예요. 돈이 커서 주가를 크게 움직여요.',''],
   '기관':['연기금·자산운용사·보험사 같은 국내 큰손이에요.',''],
-  '시장 폭':['전체 종목 중 평균선 위에 있는 종목 비율이에요. 시장의 "체력".','60일선 위 종목이 40% 아래면 대부분이 약한 장이라 스윙 매수를 쉬어요(6년 검증).'],
+  '시장 폭':['전체 종목 중 평균선 위에 있는 종목 비율이에요. 시장의 "체력".','60일선 위 종목이 40% 아래면 너무 약한 장, 70% 이상이면 너무 뜨거운 장이라 스윙 매수를 쉬어요(6년 검증).'],
   'ADR':['최근 20일 오른 종목 수 ÷ 내린 종목 수 × 100.','100% 위면 오르는 종목이 더 많아요. 75% 아래는 과매도, 120% 위는 과열.'],
   '과매도':['너무 많이 떨어져서 반등이 나오기 쉬운 상태예요.',''],
   '과열':['너무 많이 올라서 쉬거나 떨어지기 쉬운 상태예요.','추격 매수를 조심할 때예요.'],
@@ -1052,7 +1052,7 @@ const LUT={'1순위':{win:68.6,avg:5.97,n:1186,gap5:50.1,hit15:53.2,stop:33.3},'
 function luProb(P){const T=(LU&&LU.tiers)||{},t=P.tier||'1순위';return T[t]||LUT[t]||null}
 function todayPicks(){const HC=heldCodes(),out=[];
  // 원칙: 앱 규칙상 '살 수 있는' 종목만 — 매수 신호 + 시장 체력 기준 이상 + 연속 손절 쉬기 아님 + 그 시장 신호등 빨강 아님 + 미보유 + 남은 현금으로 1주 이상
- if(ST){const bmin=(ST.settings&&ST.settings.breadth60_min)||40,weak=ST.breadth60!=null&&ST.breadth60<bmin,SC=pocket('swing');
+ if(ST){const bmin=(ST.settings&&ST.settings.breadth60_min)||40,bmax=(ST.settings&&ST.settings.breadth60_max)||101,weak=ST.breadth60!=null&&(ST.breadth60<bmin||ST.breadth60>=bmax),SC=pocket('swing');
   if(!weak&&!ST.paused)(ST.picks||[]).filter(c=>!HC.has(c.code)&&((ST.market||{})[String(c.market||'').toLowerCase()]||{}).light!=='red'&&!(hold()[c.code]||{}).skip&&Math.min(SC.per,SC.cash)>=c.price).forEach(c=>out.push({k:'swing',t:'매수 신호',c,p:swProb('strong')}))}
  const L=[];if(LU){const LC=pocket('lu');(luPicks()||[]).filter(P=>!HC.has(P.code)&&!luRejected(P)&&Math.min(LC.per,LC.cash)>=P.price).forEach(P=>L.push({k:'lu',t:P.tier&&P.tier!=='1순위'?'단타 2순위':'단타 1순위',c:P,p:luProb(P)}))}
  return {S:out.slice(0,3),L:L.slice(0,2)}}
