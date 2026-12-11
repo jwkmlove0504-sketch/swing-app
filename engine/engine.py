@@ -951,6 +951,10 @@ def backtest():
         dl = sorted(B20)
         prevb = {dl[k]: B20[dl[k - 5]] for k in range(5, len(dl))}
         F["폭20 개선(5일 전보다↑)"] = lambda d, c, i, p: B20.get(d, 0) > prevb.get(d, 1)
+        prev60 = {dl[k]: B60.get(dl[k - 5], 0) for k in range(5, len(dl))}
+        F["폭60 40~70%"] = lambda d, c, i, p: 0.4 <= B60.get(d, 1) < 0.7
+        F["폭60≥40% + 과열(≥70%·상승) 제외"] = lambda d, c, i, p: B60.get(d, 1) >= 0.4 and not (B60.get(d, 0) >= 0.7 and B60.get(d, 0) - prev60.get(d, 1) >= 0.03)
+        F["폭60≥40% + 과열(≥75%) 제외"] = lambda d, c, i, p: 0.4 <= B60.get(d, 1) < 0.75
         V = [("현재 규칙", {})] + [(k, {"ok": f}) for k, f in F.items()] + [("변동성 맞춤 비중", {"vol_size": True})]
         V += [("폭60≥40% + 업종당 1종목", {"ok": mk(F["폭60≥40%"], F["업종당 1종목"])}),
               ("폭20≥40% + 변동성 ≤5%", {"ok": mk(F["폭20≥40%"], F["변동성 ≤5%"])}),
