@@ -720,9 +720,34 @@ def backtest():
     else:
         days = sorted({d for _, ind in data.values() for d in ind.d[125:]})
     print(f"[백테스트] 신호 {sum(len(v) for v in sig_by_day.values())}개, {len(days)}거래일")
+    ALT = {}
+    if os.environ.get("ALTSIG"):
+        ALT = {"R15": {}, "R10": {}, "BRK": {}, "PB": {}}
+        for code, (u, ind) in data.items():
+            ix = idx.get(u[2])
+            for i in range(250, len(ind.c) - 1):
+                day = ind.d[i]
+                li = ix.pos.get(day) if ix else None
+                if light_of(ix, li) == "red":
+                    continue
+                for key, dd in (("R15", 15), ("R10", 10)):
+                    g, d = signal(ind, i, {**s, "drawdown_pct": dd})
+                    if g == "strong":
+                        ALT[key].setdefault(day, []).append((d["score"], code, i))
+                c, m5, m20, m60 = ind.c[i], ind.ma5[i], ind.ma20[i], ind.ma60[i]
+                if None in (m5, m20, m60) or c < s["min_price"] or (ind.amt20[i] or 0) / 1e8 < s["min_amount_eok"]:
+                    continue
+                al = m5 > m20 > m60
+                vr = ind.v[i] / ind.vma20[i] if ind.vma20[i] else 0
+                if al and c > max(ind.h[i - 250:i]) and vr >= 1.5:
+                    ALT["BRK"].setdefault(day, []).append((50 + min(30, vr * 5), code, i))
+                if al and ind.l[i] <= m20 * 1.01 and c > m20 and c > ind.c[i - 1] and ind.ma20[i - 5] and m20 > ind.ma20[i - 5] \
+                        and max(ind.h[i - 20:i]) >= c * 1.05:
+                    ALT["PB"].setdefault(day, []).append((40 + min(30, vr * 10), code, i))
+        print("[대안 신호]", {k: sum(len(v) for v in d.values()) for k, d in ALT.items()})
 
     # 재무·공시 필터 (당시 기준 데이터로 판정)
-    sig_codes = sorted({c for v in sig_by_day.values() for _, c, _ in v})
+    sig_codes = sorted({c for v in list(sig_by_day.values()) + [x for d in ALT.values() for x in d.values()] for _, c, _ in v})
     first_day = days[0] if days else "00000000"
     since = (datetime.strptime(first_day, "%Y%m%d") - timedelta(days=s["disc_days"] + 5)).strftime("%Y%m%d")
     fund = {}
@@ -737,19 +762,20 @@ def backtest():
             fund[code] = (ann, disc)
     print(f"[백테스트] 재무·공시 {len(fund)}종목 수집")
     reasons = {}
-    for day, lst in sig_by_day.items():
+    for day, lst in [*sig_by_day.items(), *[kv for d in ALT.values() for kv in d.items()]]:
         for _, code, i in lst:
             ann, disc = fund.get(code, (None, []))
             price = data[code][1].c[i]
             reasons[(day, code)] = fund_hist(ann, disc, day, price, {**s, "filters": list(FILTER_NAMES)}) if ann else ["재무 정보 없음"]
 
-    def filtered(fset):
+    def filtered(fset, src=None):
+        src = sig_by_day if src is None else src
         if not fset:
-            return sig_by_day
+            return src
         tags = {"earn": "적자", "debt": "부채", "value": "PER", "disc": "악재"}
         want = [tags[f] for f in fset]
         out = {}
-        for day, lst in sig_by_day.items():
+        for day, lst in src.items():
             keep = []
             for x in lst:
                 why = reasons.get((day, x[1]), [])
@@ -835,6 +861,35 @@ def backtest():
               ("폭20≥40% + 변동성 ≤5%", {"ok": mk(F["폭20≥40%"], F["변동성 ≤5%"])}),
               ("업종당 1종목 + 변동성 ≤5%", {"ok": mk(F["업종당 1종목"], F["변동성 ≤5%"])}),
               ("폭60≥40% + 업종당 1 + 변동성 ≤5%", {"ok": mk(F["폭60≥40%"], F["업종당 1종목"], F["변동성 ≤5%"])})]
+        if ALT:
+            fs = [] if os.environ.get("BT_NOFILTER") else s.get("filters", [])
+            base = filtered(fs)
+            A = {k: filtered(fs, v) for k, v in ALT.items()}
+
+            def union(*ds, boost=None):
+                out = {}
+                for n, d in enumerate(ds):
+                    for day, lst in d.items():
+                        have = {c for _, c, _ in out.get(day, [])}
+                        out.setdefault(day, []).extend((sc + (1000 if n == 0 else 0), c, i) for sc, c, i in lst if c not in have)
+                return out
+            Vs = [("현재: 저점 −20% 골든크로스", base), ("저점 기준 완화 −15%", A["R15"]), ("저점 기준 완화 −10%", A["R10"]),
+                  ("52주 신고가 돌파만", A["BRK"]), ("상승 중 눌림목만", A["PB"]),
+                  ("현재 + 신고가 돌파", union(base, A["BRK"])), ("현재 + 눌림목", union(base, A["PB"])),
+                  ("현재 + 신고가 + 눌림목", union(base, A["BRK"], A["PB"])), ("완화 −15% + 신고가 돌파", union(A["R15"], A["BRK"]))]
+            rows = []
+            for lab, sgx in Vs:
+                kw = {"ok": F["폭60≥40%"]}
+                a = run_portfolio(data, sgx, days, s, s["stop_pct"], s["target_pct"], **kw)
+                h1 = run_portfolio(data, sgx, days[:half], s, s["stop_pct"], s["target_pct"], **kw)
+                h2 = run_portfolio(data, sgx, days[half:], s, s["stop_pct"], s["target_pct"], **kw)
+                yrs = max(1e-9, len(days) / 245)
+                r = {"label": lab, "total": a["total"], "h1": h1["total"], "h2": h2["total"], "mdd": a["mdd"], "n": a["n"], "per_yr": round(a["n"] / yrs, 1),
+                     "win": a["win"], "avg": a["avg"], "yearly": a["yearly"]}
+                rows.append(r)
+                print(f"[ALT] {lab:<22} 전체 {r['total']:>6}% 앞 {r['h1']:>6}% 뒤 {r['h2']:>6}% 낙폭 {r['mdd']:>6}% 거래 {r['n']:>3} (연 {r['per_yr']}) 승률 {r['win']:>5}% 평균 {r['avg']:>5}% {r['yearly']}")
+            jsave(os.path.join(DOCS_DATA, "altgrid" + ("_6y" if os.environ.get("BT_NOFILTER") else "") + ".json"), rows)
+            return
         if os.environ.get("SLOTGRID"):
             rows = []
             for sl in (2, 3, 4, 5):
