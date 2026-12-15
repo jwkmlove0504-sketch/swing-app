@@ -229,6 +229,27 @@ def tier_main():
             continue
         r = gap_ret(e["e"], e["n"], e["n2"], up_open=5) - COST
         G.setdefault(e["t"], []).append((e["d"], r, e["n"]["o"] / e["e"] - 1 >= 0.05, e["n"]["h"] / e["e"] - 1 >= 0.15, e["n"]["l"] / e["e"] - 1 <= -0.07))
+        e["ok"] = True
+    if os.environ.get("LS_GRID"):
+        ev3 = [e for e in ev if e.get("ok") and e["t"][:3] in ("1순위", "2순위B"[:3]) and not e["t"].startswith("2순위A") and not e["t"].startswith("2순위C")]
+        by_day = {}
+        for e in ev3:
+            by_day.setdefault(e["d"], []).append(e)
+        for st in (5, 6, 7, 8, 10):
+            for tg in (10, 12, 15, 20):
+                for gp in (5, 7, None):
+                    rets, yr = [], {}
+                    for d, L in by_day.items():
+                        c = sorted(L, key=lambda e: (not e["t"].startswith("1순위"), -e["amt"]))[:2]
+                        for e in c:
+                            r = gap_ret(e["e"], e["n"], e["n2"], st=st, tg=tg, up_open=gp) - COST
+                            rets.append(r)
+                            yr.setdefault(d[:4], []).append(r)
+                    if not rets:
+                        continue
+                    yy = {k: round(sum(v) / len(v) * 100, 1) for k, v in sorted(yr.items())}
+                    print(f"[LG] 손절{st} 익절{tg} 시초가{gp or '-'}  {len(rets)}회 승률 {sum(1 for x in rets if x > 0) / len(rets) * 100:.1f}% 평균 {sum(rets) / len(rets) * 100:.2f}% 최저해 {min(yy.values())} {yy}")
+        return
     out = []
     for t, L in sorted(G.items()):
         n = len(L)

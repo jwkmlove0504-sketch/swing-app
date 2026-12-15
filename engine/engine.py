@@ -1002,6 +1002,20 @@ def backtest():
                 print(f"[ALT] {lab:<22} 전체 {r['total']:>6}% 앞 {r['h1']:>6}% 뒤 {r['h2']:>6}% 낙폭 {r['mdd']:>6}% 거래 {r['n']:>3} (연 {r['per_yr']}) 승률 {r['win']:>5}% 평균 {r['avg']:>5}% {r['yearly']}")
             jsave(os.path.join(DOCS_DATA, ("watchgrid" if os.environ.get("ALTSIG") == "watch" else "altgrid") + ("_6y" if os.environ.get("BT_NOFILTER") else "") + ".json"), rows)
             return
+        if os.environ.get("EXIT2"):
+            rows = []
+            okf = F["폭60 40~70%"]
+            for st_ in (4, 5, 6, 7, 8):
+                for tg in (15, 20, 25, 30):
+                    for dead in (True, False):
+                        a = run_portfolio(data, sg, days, s, st_, tg, ok=okf, dead=dead)
+                        h1 = run_portfolio(data, sg, days[:half], s, st_, tg, ok=okf, dead=dead)
+                        h2 = run_portfolio(data, sg, days[half:], s, st_, tg, ok=okf, dead=dead)
+                        r = {"label": f"손절{st_} 익절{tg}{'' if dead else ' 데드X'}", "total": a["total"], "h1": h1["total"], "h2": h2["total"], "mdd": a["mdd"], "n": a["n"], "win": a["win"], "avg": a["avg"]}
+                        rows.append(r)
+                        print(f"[EX2] {r['label']:<16} 전체 {r['total']:>6}% 앞 {r['h1']:>6}% 뒤 {r['h2']:>6}% 낙폭 {r['mdd']:>6}% 거래 {r['n']:>3} 승률 {r['win']:>5}% 평균 {r['avg']:>5}%")
+            jsave(os.path.join(DOCS_DATA, "exit2" + ("_6y" if os.environ.get("BT_NOFILTER") else "") + ".json"), rows)
+            return
         if os.environ.get("SLOTGRID"):
             rows = []
             for sl in (2, 3, 4, 5):
