@@ -230,6 +230,40 @@ def tier_main():
         r = gap_ret(e["e"], e["n"], e["n2"], up_open=5) - COST
         G.setdefault(e["t"], []).append((e["d"], r, e["n"]["o"] / e["e"] - 1 >= 0.05, e["n"]["h"] / e["e"] - 1 >= 0.15, e["n"]["l"] / e["e"] - 1 <= -0.07))
         e["ok"] = True
+    if os.environ.get("LS_PAIR"):
+        ev3 = [e for e in ev if e.get("ok") and (e["t"].startswith("1순위") or e["t"].startswith("2순위B"))]
+        by_day = {}
+        for e in ev3:
+            e["r"] = gap_ret(e["e"], e["n"], e["n2"], up_open=5) - COST
+            by_day.setdefault(e["d"], []).append(e)
+        rank = {1: [], 2: []}
+        S = {"A 1종목 몰빵(1등만 100%)": [], "B 2종목 반반(1종목뿐이면 그 1종목 100%)": [], "C 지금 규칙(종목당 절반, 1종목이면 절반은 현금)": []}
+        both = {"1등": [], "2등": [], "반반": []}
+        for d in sorted(by_day):
+            c = sorted(by_day[d], key=lambda e: (not e["t"].startswith("1순위"), -e["amt"]))[:2]
+            rank[1].append(c[0]["r"])
+            S["A 1종목 몰빵(1등만 100%)"].append((d, c[0]["r"]))
+            if len(c) == 2:
+                rank[2].append(c[1]["r"])
+                m = (c[0]["r"] + c[1]["r"]) / 2
+                both["1등"].append(c[0]["r"]); both["2등"].append(c[1]["r"]); both["반반"].append(m)
+                S["B 2종목 반반(1종목뿐이면 그 1종목 100%)"].append((d, m)); S["C 지금 규칙(종목당 절반, 1종목이면 절반은 현금)"].append((d, m))
+            else:
+                S["B 2종목 반반(1종목뿐이면 그 1종목 100%)"].append((d, c[0]["r"])); S["C 지금 규칙(종목당 절반, 1종목이면 절반은 현금)"].append((d, c[0]["r"] / 2))
+        def st(v):
+            n = len(v); return f"{n}회 승률 {sum(1 for x in v if x > 0) / n * 100:.1f}% 평균 {sum(v) / n * 100:.2f}% 최악 {min(v) * 100:.1f}% 10%손실이하 {sum(1 for x in v if x <= -0.10) / n * 100:.1f}%"
+        print("[PAIR] 2종목 나온 날 수", len(both["반반"]), "/ 전체 후보일", len(by_day))
+        for k, v in both.items():
+            print("[PAIR] 2종목 나온 날의", k, st(v))
+        for k, L in S.items():
+            eq, pk, mdd, yr = 1.0, 1.0, 0.0, {}
+            for d, r in L:
+                eq *= 1 + r; pk = max(pk, eq); mdd = min(mdd, eq / pk - 1)
+                yr.setdefault(d[:4], []).append(r)
+            v = [r for _, r in L]
+            yy = {y: round((__import__("math").prod(1 + x for x in a) - 1) * 100) for y, a in sorted(yr.items())}
+            print(f"[PAIR] {k}: {st(v)} | 복리 {(eq - 1) * 100:,.0f}% MDD {mdd * 100:.1f}% 연도별 {yy}")
+        return
     if os.environ.get("LS_GRID"):
         ev3 = [e for e in ev if e.get("ok") and e["t"][:3] in ("1순위", "2순위B"[:3]) and not e["t"].startswith("2순위A") and not e["t"].startswith("2순위C")]
         by_day = {}

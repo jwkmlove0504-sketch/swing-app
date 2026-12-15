@@ -2743,6 +2743,25 @@ def _run_mode(mode):
                 print("=== OK", u, len(t)); print(re.sub(r"\s+", " ", t[:700]))
             except Exception as e:
                 print("=== FAIL", u, e)
+    elif mode == "diag_corp":
+        c = "294570"
+        try:
+            j = json.loads(http_get(f"https://m.stock.naver.com/api/stock/{c}/integration"))
+            print("=== integration keys", list(j.keys()))
+            for k, v in j.items():
+                print("  ", k, re.sub(r"\s+", " ", json.dumps(v, ensure_ascii=False))[:300])
+        except Exception as e:
+            print("FAIL integ", e)
+        for u in [f"https://m.stock.naver.com/api/stock/{c}/overview", f"https://m.stock.naver.com/api/stock/{c}/basic",
+                  f"https://m.stock.naver.com/api/stock/{c}/companyInfo", f"https://m.stock.naver.com/api/stock/{c}/corporation",
+                  f"https://navercomp.wisereport.co.kr/v2/company/c1010001.aspx?cmp_cd={c}",
+                  f"https://comp.fnguide.com/SVO2/ASP/SVD_Main.asp?pGB=1&gicode=A{c}"]:
+            try:
+                t = http_get(u)
+                i = max(t.find("bizSummary"), t.find("cmp_comment"), t.find("corpSummary"), t.find("summary"))
+                print("=== OK", u, len(t)); print(re.sub(r"\s+", " ", t[max(0, i - 100):i + 900] if i >= 0 else t[:900]))
+            except Exception as e:
+                print("=== FAIL", u, e)
     elif mode.startswith("ctx_"):
         get_universe(10)
         print("[CTX]", swing_ctx(mode[4:]))
