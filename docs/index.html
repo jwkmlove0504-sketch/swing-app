@@ -732,7 +732,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261215162453';
+const VERSION='20261215164703';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -1066,18 +1066,18 @@ function luProb(P){const T=(LU&&LU.tiers)||{},t=P.tier||'1순위';return T[t]||L
 function todayPicks(){const HC=heldCodes(),out=[];
  // 원칙: 앱 규칙상 '살 수 있는' 종목만 — 매수 신호 + 시장 체력 기준 이상 + 연속 손절 쉬기 아님 + 그 시장 신호등 빨강 아님 + 미보유 + 남은 현금으로 1주 이상
  if(ST){const bmin=(ST.settings&&ST.settings.breadth60_min)||40,bmax=(ST.settings&&ST.settings.breadth60_max)||101,weak=ST.breadth60!=null&&(ST.breadth60<bmin||ST.breadth60>=bmax),SC=pocket('swing');
-  if(!weak&&!ST.paused)(ST.picks||[]).filter(c=>!HC.has(c.code)&&((ST.market||{})[String(c.market||'').toLowerCase()]||{}).light!=='red'&&!(hold()[c.code]||{}).skip&&Math.min(SC.per,SC.cash)>=c.price).forEach(c=>out.push({k:'swing',t:'매수 신호',c,p:swProb('strong')}))}
- const L=[];if(LU){const LC=pocket('lu');(luPicks()||[]).filter(P=>!HC.has(P.code)&&!luRejected(P)&&Math.min(LC.per,LC.cash)>=P.price).forEach(P=>L.push({k:'lu',t:P.tier&&P.tier!=='1순위'?'단타 2순위':'단타 1순위',c:P,p:luProb(P)}))}
+  if(!weak&&!ST.paused)(ST.picks||[]).filter(c=>!HC.has(c.code)&&((ST.market||{})[String(c.market||'').toLowerCase()]||{}).light!=='red'&&!(hold()[c.code]||{}).skip&&Math.min(SC.per,cashAll().cash)>=c.price).forEach(c=>out.push({k:'swing',t:'매수 신호',c,p:swProb('strong')}))}
+ const L=[];if(LU){const LC=pocket('lu');(luPicks()||[]).filter(P=>!HC.has(P.code)&&!luRejected(P)&&Math.min(LC.per,cashAll().cash)>=P.price).forEach(P=>L.push({k:'lu',t:P.tier&&P.tier!=='1순위'?'단타 2순위':'단타 1순위',c:P,p:luProb(P)}))}
  return {S:out.slice(0,3),L:L.slice(0,2)}}
 function drawToday(){const el=$('#today');if(!el)return;const {S,L}=todayPicks();
  const weak=MK&&MK.breadth&&MK.breadth.b60<((ST&&ST.settings&&ST.settings.breadth60_min)||40);
  const row=(x,n)=>{const c=x.c,p=x.p,sw=x.k==='swing';return `<div class="rk" onclick="${sw?`openRep('${c.code}','swing')`:`openLUView('${c.code}')`}"><span class="no">${n}</span><div style="min-width:0"><div class="nm">${c.name} <span class="tag ${x.t==='단타 2순위'?'warn':'ok'}" style="margin-left:4px">${x.t}</span></div>
-  <div class="sb">${(()=>{const P=pocket(sw?'swing':'lu'),amt=Math.max(0,Math.min(P.per,P.cash)),q=Math.floor(amt/c.price);return `${num(c.price)}원 · ${q?`<b style="color:var(--t1)">${q}주 (${man(q*c.price)}원)</b>`:'현금 부족'} · ${sw?'−5% / +20%':'−7% / 시초가 +5%·+15%'}`})()}</div></div>
+  <div class="sb">${(()=>{const P=pocket(sw?'swing':'lu'),amt=Math.max(0,Math.min(P.per,cashAll().cash)),q=Math.floor(amt/c.price);return `${num(c.price)}원 · ${q?`<b style="color:var(--t1)">${q}주 (${man(q*c.price)}원)</b>`:'현금 부족'} · ${sw?'−5% / +20%':'−7% / 시초가 +5%·+15%'}`})()}</div></div>
   <div class="pb">${p?`<b class="${p.win>=50?'up':''}">${Math.round(p.win)}%</b><span>${t('승률')} · 평균 ${p.avg>=0?'+':''}${(+p.avg).toFixed(1)}%</span>`:'<span>-</span>'}</div></div>
   <div class="ab" style="margin:0 0 10px 32px"><button class="buyb" onclick="event.stopPropagation();${sw?`openHoldEdit('${c.code}')`:`openLUHoldEdit('${c.code}')`}">구매</button><button onclick="event.stopPropagation();${sw?`rejectSwing('${c.code}')`:`luReject('${c.code}')`}">거절</button></div>`};
  let i=0;el.innerHTML=`<h2>🎯 오늘의 추천 <small>규칙상 지금 살 종목만 · 승률은 과거 같은 조건</small></h2><div class="card" style="padding:4px 14px">
  <div class="gcat" style="margin-top:10px">🔵 스윙</div>${S.length?S.map(x=>row(x,++i)).join(''):'<div class="mut" style="font-size:13px;padding:6px 2px 4px">오늘은 살 종목이 없어요 · 쉬는 것도 전략</div>'}
- <div class="gcat" style="margin-top:12px">⚡ 단타 · 18:00까지 시간외</div>${L.length?L.map(x=>row(x,++i)).join(''):'<div class="mut" style="font-size:13px;padding:6px 2px 4px">오늘은 단타 후보가 없어요 · 매일 15:32쯤 정해져요</div>'}
+ <div class="gcat" style="margin-top:12px">⚡ 단타 · 18:00까지 시간외</div>${L.length?L.map(x=>row(x,++i)).join(''):(()=>{const A=(LU&&luPicks())||[],HC=heldCodes(),b=A.filter(P=>HC.has(P.code)).length,r=A.filter(P=>luRejected(P)).length;return `<div class="mut" style="font-size:13px;padding:6px 2px 4px">${A.length?`오늘 후보 ${A.length}종목 ${b?'· 구매함 '+b:''}${r?' · 거절 '+r:''}${A.length>b+r?' · 남은 현금이 부족해요':''}`:'오늘은 단타 후보가 없어요 · 매일 15:32쯤 정해져요'}</div>`})()}
  <div class="mut" style="font-size:11.5px;padding:10px 2px">스윙 승률은 낮아도 +20% 한 번이 −5% 네 번을 메꿔요. 숫자는 과거 통계이고 미래를 보장하지 않아요.</div></div>`}
 
 function drawHome(){try{drawToday()}catch(e){console.log(e)}
@@ -1122,22 +1122,19 @@ function drawHome(){try{drawToday()}catch(e){console.log(e)}
  const A=ST.alerts||[];$('#alerts').innerHTML=A.length?A.slice(0,5).map(a=>`<div class="al"><div class="t">${a.t}</div><div>${a.m}</div></div>`).join(''):'<div class="al mut">아직 알림이 없습니다.</div>';
 }
 function toggleK(el){const k=el.closest('.card').querySelector('.kv');k.style.display=k.style.display==='none'?'grid':'none'}
-function drawPockets(){const el=$('#pockets');if(!el)return;const u=U();
- const row=(k,nm)=>{const P=pocket(k),low=P.cash<P.per*0.9,full=P.n>=P.slots;
-  const note=full?`${P.slots}칸 다 참 · 판매하면 현금이 이 주머니로 돌아와요`:low?`현금이 1종목(${man(P.per)}원)보다 적어요 → 새 ${k==='lu'?'후보':'신호'}는 <b>거절</b>`:`다음 1종목 <b>${man(Math.min(P.per,P.cash))}원</b>까지 · 남은 칸 ${P.slots-P.n}개`;
-  return `<div class="pr"><b>${nm}<span>${P.n}/${P.slots}칸</span></b><div><span>주머니 총액</span><i>${man(P.total)}</i></div><div><span>보유 중</span><i>${man(P.inuse)}</i></div><div><span>남은 현금</span><i class="${P.cash<0?'dn':''}">${man(P.cash)}</i></div><div class="pn">${note}${P.real?` · 시작 후 실현 <b class="${P.real>=0?'up':'dn'}">${sw(Math.round(P.real))}</b>`:''}</div></div>`};
- const ks=[u.kr?['swing','🔵 스윙']:null,u.lu?['lu','⚡ 단타']:null].filter(Boolean);
- if(!ks.length){el.innerHTML='';return}
- const cash=ks.reduce((a,[k])=>a+pocket(k).cash,0);
- el.innerHTML=`<div class="ph"><span>💰 내 주머니 · 섞지 않기</span><button class="linkb" onclick="openPocket()">현금 맞추기 ✎</button></div>${ks.map(([k,n])=>row(k,n)).join('')}<div class="pn mut" style="font-size:12px;padding-top:6px;border-top:1px solid var(--line)">남은 현금 합계 <b style="color:var(--t1)">${won(Math.round(cash))}</b> · 카카오 주문가능금액과 다르면 '현금 맞추기'</div>`}
-function openPocket(){const u=U(),S=pocket('swing'),L=pocket('lu');
- const f=(id,nm,P,on)=>on?`<div class="card" style="margin-top:10px"><b>${nm}</b><div class="mut" style="font-size:12.5px;margin:4px 0">보유 중 ${won(Math.round(P.inuse))} (홈에 입력한 종목 매수금액 합계)</div><label class="fl">이 주머니의 남은 현금 (원)</label><input class="fi" id="${id}" inputmode="numeric" value="${Math.max(0,Math.round(P.cash)).toLocaleString('ko-KR')}"></div>`:'';
- $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">💰 주머니 현금 맞추기</b><button class="back" onclick="closeSheet()">닫기</button></div>
- <p class="mut" style="font-size:13px;margin:8px 0 0">카카오 주문가능금액을 스윙·단타 몫으로 나눠 넣어 주세요. 보유 중 금액 + 남은 현금 = 주머니 총액이 되고, 이후 판매 손익은 자동으로 그 주머니에 더해져요.</p>
- ${f('pk_s','🔵 스윙',S,!!u.kr)}${f('pk_l','⚡ 단타',L,!!u.lu)}
+function cashAll(){const S=pocket('swing'),L=pocket('lu');return {total:S.total+L.total,inuse:S.inuse+L.inuse,cash:S.cash+L.cash,real:S.real+L.real,S,L}}
+function drawPockets(){const el=$('#pockets');if(!el)return;const u=U();if(!u.kr&&!u.lu){el.innerHTML='';return}
+ const C=cashAll(),sp=Math.max(0,Math.min(C.S.per,C.cash)),lp=Math.max(0,Math.min(C.L.per,C.cash));
+ el.innerHTML=`<div class="ph"><span>💰 내 투자금</span><button class="linkb" onclick="openPocket()">현금 맞추기 ✎</button></div>
+ <div class="pr" style="grid-template-columns:1fr 1fr 1fr"><div><span>총 투자금</span><i>${man(C.total)}</i></div><div><span>보유 중</span><i>${man(C.inuse)}</i></div><div><span>남은 현금</span><i class="${C.cash<0?'dn':''}">${man(C.cash)}</i></div>
+ <div class="pn">다음 1종목: 스윙 <b>${man(sp)}원</b> · 단타 <b>${man(lp)}원</b>${C.real?` · 시작 후 실현 <b class="${C.real>=0?'up':'dn'}">${sw(Math.round(C.real))}</b>`:''}</div></div>`}
+function openPocket(){const C=cashAll();
+ $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">💰 남은 현금 맞추기</b><button class="back" onclick="closeSheet()">닫기</button></div>
+ <p class="mut" style="font-size:13px;margin:8px 0 0">카카오의 <b>주문가능금액</b>을 그대로 넣어 주세요. 보유 중 금액(${won(Math.round(C.inuse))})은 홈에 입력한 종목으로 자동 계산돼요.</p>
+ <label class="fl">남은 현금 (원)</label><input class="fi" id="pk_c" inputmode="numeric" value="${Math.max(0,Math.round(C.cash)).toLocaleString('ko-KR')}">
  <button class="bigbtn" onclick="savePocket()">저장</button>`;$('#sheet').classList.add('on')}
-function savePocket(){const n=id=>{const e=$('#'+id);return e?+((e.value||'0').replace(/[^0-9.]/g,''))||0:null},u=U(),S=pocket('swing'),L=pocket('lu'),a=n('pk_s'),b=n('pk_l');
- if(a!=null)u.kr=Math.round(S.inuse+a);if(b!=null)u.lu=Math.round(L.inuse+b);u.pts=Date.now();lsSet('ucfg',u);closeSheet();draw();toast2('주머니를 맞췄어요')}
+function savePocket(){const c=+(($('#pk_c').value||'0').replace(/[^0-9.]/g,''))||0,u=U(),S=pocket('swing'),L=pocket('lu'),bs=(u.kr||0),bl=(u.lu||0),w=bs+bl?bs/(bs+bl):1;
+ u.kr=Math.round(S.inuse+c*w);u.lu=Math.round(L.inuse+c*(1-w));u.pts=Date.now();lsSet('ucfg',u);closeSheet();draw();toast2('남은 현금을 맞췄어요')}
 function heldCodes(){const S=new Set();myHoldings().forEach(h=>h.code&&S.add(h.code));return S}
 function drawPicks(){if(!ST)return;const mw=$('#modelwrap');if(seg==='model'){mw.style.display='';$('#picks').innerHTML='';const M=myHoldings().filter(h=>h.kind==='swing');$('#scaninfo').innerHTML=`내가 실제로 산 스윙 ${M.length}종목 · 내 매수가 기준으로 손절·목표·데드크로스를 감시해요 · ${syncState()}`;
   $('#mysw').innerHTML=M.length?M.map(h=>holdRow(h,1)).join('')+'<div class="slotline">구매·판매·수정은 홈 화면에서 해요</div>':'<div class="hr mut" style="text-align:center">아직 기록한 스윙 보유가 없어요 · 홈 「오늘의 추천」에서 구매</div>';return}mw.style.display='none';
