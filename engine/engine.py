@@ -2694,8 +2694,16 @@ def _run_mode(mode):
                 market.market_run()   # 15:35 이후 1번: 시장 분석
             except Exception as e:
                 print("[시장 분석 오류]", e)
+            try:
+                import corp
+                corp.corp_run()       # 추천·보유 종목 기업정보·뉴스 (30분마다)
+            except Exception as e:
+                print("[기업정보 오류]", e)
             if hm <= 1200:      # 아침 브리핑이 아직이면 (예약 지연 대비)
                 inbox_run()
+    elif mode == "corp":
+        import corp
+        corp.corp_run(force=True)
     elif mode == "my":
         my_run(full=True, hm=1100)
     elif mode == "weekly":

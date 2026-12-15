@@ -405,6 +405,10 @@ function luPicks(){return LU?(LU.picks||(LU.pick?[LU.pick]:[])):[]}
 function luholds(){const v=ls('luhold',null);return !v?[]:Array.isArray(v)?v:[v]}
 function luhold(){return luholds()[0]||null}
 (function tradeDedupe(){try{const L=JSON.parse(localStorage.getItem('mytrades')||'[]'),seen=new Set(),out=[];L.forEach(t=>{const k=[t.kind,t.name,t.out,t.sell,t.qty].join('|');if(seen.has(k))return;seen.add(k);out.push(t)});if(out.length!==L.length)localStorage.setItem('mytrades',JSON.stringify(out))}catch(e){}})();
+(function fix1215(){try{if(localStorage.getItem('fix1215'))return;const f=t=>t.name==='샌즈랩'&&String(t.out||'').replace(/-/g,'')==='20261215'&&t.sell&&t.buy&&Math.abs((t.sell/t.buy-1)*100+6)<0.7;
+ const L=JSON.parse(localStorage.getItem('mytrades')||'[]'),L2=L.filter(t=>!f(t));if(L2.length!==L.length)localStorage.setItem('mytrades',JSON.stringify(L2));
+ const G=JSON.parse(localStorage.getItem('lulog')||'[]'),G2=G.filter(t=>!(t.name==='샌즈랩'&&t.sell&&t.buy&&Math.abs((t.sell/t.buy-1)*100+6)<0.7));if(G2.length!==G.length)localStorage.setItem('lulog',JSON.stringify(G2));
+ localStorage.setItem('fix1215','1')}catch(e){}})();
 (function luMigrate(){try{const L=luholds();let ch=false;L.forEach(h=>{if(h.price&&h.stop===luTick(h.price*0.95)){h.stop=luTick(h.price*(1-LU_STOP/100));ch=true}});if(ch)lsSet('luhold',L)}catch(e){}})();
 function luRejected(P){return ls('lurej2',[]).includes(P.date+P.code)||ls('lurej','')===P.date&&LU&&LU.pick&&LU.pick.code===P.code}
 function luReject(code){const P=luPicks().find(x=>x.code===code)||luPicks()[0];if(!P)return;const R=ls('lurej2',[]);R.push(P.date+P.code);lsSet('lurej2',R.slice(-60));
@@ -502,7 +506,24 @@ function reconcile(){const V=srvView();if(!V||!MY.seen)return;const L=localAll()
   if(k==='swing')setHold(v.code,{price:v.price,qty:v.qty,name:v.name,date:dt});
   else if(k==='lu')lsSet('luhold',[...luholds(),{code:v.code,name:v.name,price:v.price,qty:v.qty,date:dt,stop:luTick(v.price*(1-LU_STOP/100)),half:luTick(v.price*1.15)}]);
   else{const Q=qhold();Q[v.code]={price:v.price,qty:v.qty,date:dt,name:v.name};lsSet('qhold',Q)}});
+ try{ch=tradeSync()||ch}catch(e){console.log('tsync',e)}
  SYNCED=true;return ch}
+// 판매 기록 맞추기: 서버(실제 판매) 기준으로 같은 날 같은 종목의 중복은 하나만 남기고, 서버에만 있는 기록은 이 폰에 추가
+function tradeSync(){const T=MY&&MY.trades;if(!T)return false;let L=ls('mytrades',[]),ch=false;const del=ls('trdel',[]);
+ T.forEach(s=>{const k=LK[s.kind]||s.kind,M=L.filter(t=>t.kind===k&&t.name===s.name&&d8(t.out)===d8(s.out));
+  if(M.length>1){const keep=M.reduce((a,b)=>Math.abs(b.sell-s.sell)<Math.abs(a.sell-s.sell)?b:a);L=L.filter(t=>!M.includes(t)||t===keep);ch=true}
+  else if(!M.length&&!del.includes(s.id)){L.push({kind:k,code:s.code,name:s.name,buy:s.buy,sell:s.sell,qty:s.qty,out:d8(s.out),pnl:s.pnl,sid:s.id,ts:Date.parse((d8(s.out)).replace(/(\d{4})(\d\d)(\d\d)/,'$1-$2-$3'))||0});ch=true}});
+ if(ch){L.sort((a,b)=>d8(b.out).localeCompare(d8(a.out))||(b.ts||0)-(a.ts||0));lsSet('mytrades',L)}return ch}
+function openTrade(i){const t=ls('mytrades',[])[i];if(!t)return;const KN={swing:'스윙',lu:'단타',long:'장기'},r=(t.sell/t.buy-1)*100;
+ $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">${t.name} <span class="tag" style="margin-left:4px">${KN[t.kind]||''}</span></b><button class="back" onclick="closeSheet()">닫기</button></div>
+ <div class="kv"><div><span>판매일</span><b>${dd(t.out)}</b></div><div><span>수량</span><b>${num(t.qty)}주</b></div><div><span>산 값 → 판 값</span><b>${num(t.buy)} → ${num(t.sell)}</b></div><div><span>손익</span><b class="${t.pnl>=0?'up':'dn'}">${sg(r)} · ${sw(t.pnl)}</b></div></div>
+ <p class="mut" style="font-size:12.5px;line-height:1.6">잘못 들어간 기록이면 지울 수 있어요. 서버 기록에서도 함께 지워져 수익 합계에서 빠져요.</p>
+ <button class="btn" id="tdel" style="width:100%;background:#3a2226;color:#ff8a8a" onclick="delTrade(${i})">🗑 이 기록 삭제</button>`;$('#sheet').classList.add('on')}
+function delTrade(i){const b=$('#tdel');if(b&&!b.dataset.ok){b.dataset.ok=1;b.textContent='한 번 더 누르면 삭제돼요';return}
+ const L=ls('mytrades',[]),t=L[i];if(!t)return;L.splice(i,1);lsSet('mytrades',L);
+ const D=ls('trdel',[]);(MY&&MY.trades||[]).filter(s=>(s.id===t.sid)||(LK[s.kind]||s.kind)===t.kind&&s.name===t.name&&d8(s.out)===d8(t.out)&&Math.abs(s.sell-t.sell)<1).forEach(s=>{D.push(s.id);sendOp({act:'del',target:s.id})});lsSet('trdel',D.slice(-200));
+ if(t.kind==='lu'){const G=ls('lulog',[]),j=G.findIndex(x=>x.name===t.name&&Math.abs(x.sell-t.sell)<1);if(j>=0){G.splice(j,1);lsSet('lulog',G)}}
+ closeSheet();draw();toast2(`${t.name} 기록을 지웠어요`)}
 function srvAll(kind,code){const V=srvView();return V?V.filter(x=>x.kind===SK[kind]&&x.code===code):[]}
 function opSell(kind,code,price,qty,date){let left=qty;srvAll(kind,code).forEach(v=>{if(left<=0)return;const q=Math.min(left,v.qty);left-=q;sendOp({act:'sell',pid:v.id,price,qty:q,date})})}
 function opDel(kind,code){srvAll(kind,code).forEach(v=>sendOp({act:'del',target:v.id}))}
@@ -553,7 +574,7 @@ function sellCalc(buy,qty){const pr=+($('#s_p').value||'').replace(/[^0-9.]/g,''
  const v=Math.round((pr-buy)*q-pr*q*0.002),r=(pr/buy-1)*100;el.innerHTML=`${sw(v)} (${sg(r)})`}
 function saveSell(kind,code,buy,qty,nm){if(Date.now()-(window._svT||0)<2000)return;window._svT=Date.now();const pr=+$('#s_p').value.replace(/[^0-9.]/g,''),q=+$('#s_q').value.replace(/[^0-9.]/g,'');if(!pr||!q){alert('가격과 수량을 넣어 주세요');return}
  const td=new Date(Date.now()+9*3600e3).toISOString().slice(0,10).replace(/-/g,'');
- logTrade({kind,name:nm,buy,sell:pr,qty:Math.min(q,qty||q),out:td});opSell(kind,code,pr,Math.min(q,qty||q),td);
+ logTrade({kind,code,name:nm,buy,sell:pr,qty:Math.min(q,qty||q),out:td});opSell(kind,code,pr,Math.min(q,qty||q),td);
  if(kind==='swing'){const H=hold(),h=H[code]||{price:buy,qty};if(q>=qty){h.sold={price:pr,date:td}}else{h.qty=qty-q;h.price=buy}H[code]=h;lsSet('hold',H)}
  if(kind==='long'){const Q=qhold();if(q>=qty||!qty)delete Q[code];else Q[code].qty=qty-q;lsSet('qhold',Q)}
  if(kind==='lu'){const L=luholds(),h=L.find(x=>x.code===code);if(h){const G=ls('lulog',[]);G.unshift({name:h.name,date:h.date,buy:h.price,sell:pr,qty:Math.min(q,qty),pnl:Math.round((pr-h.price)*Math.min(q,qty)-pr*Math.min(q,qty)*0.002)});lsSet('lulog',G.slice(0,100));
@@ -563,7 +584,7 @@ function logTrade(t){t.ts=Date.now();t.pnl=Math.round((t.sell-t.buy)*t.qty-t.sel
 function drawMyTrades(){const el=$('#mytrades');if(!el)return;const L=ls('mytrades',[]),m=new Date(Date.now()+9*3600e3).toISOString().slice(0,7).replace('-',''),KN={swing:'스윙',lu:'단타',long:'장기'};
  const mon=L.filter(t=>t.out.startsWith(m)),ms=mon.reduce((a,t)=>a+t.pnl,0),all=L.reduce((a,t)=>a+t.pnl,0),w=L.filter(t=>t.pnl>0).length;
  el.innerHTML=L.length?`<div class="kv" style="margin-top:0"><div><span>이번 달 실현 손익</span><b class="${ms>=0?'up':'dn'}">${sw(ms)}</b></div><div><span>전체 ${L.length}번 · 이긴 ${w}번</span><b class="${all>=0?'up':'dn'}">${sw(all)}</b></div></div>`+
-  L.slice(0,8).map(t=>`<div class="li"><span>${dd(t.out)} <span class="tag" style="margin-left:0">${KN[t.kind]||''}</span> ${t.name}</span><span class="${t.pnl>=0?'up':'dn'}">${sg((t.sell/t.buy-1)*100)} · ${sw(t.pnl)}</span></div>`).join('')
+  L.slice(0,12).map((t,i)=>`<div class="li" style="cursor:pointer" onclick="openTrade(${i})"><span>${dd(t.out)} <span class="tag" style="margin-left:0">${KN[t.kind]||''}</span> ${t.name}</span><span class="${t.pnl>=0?'up':'dn'}">${sg((t.sell/t.buy-1)*100)} · ${sw(t.pnl)}</span></div>`).join('')+'<p class="mut" style="font-size:11.5px;margin:8px 0 0">기록을 누르면 자세히 보거나 지울 수 있어요.</p>'
   :'<div class="mut" style="font-size:13px">아직 판매 기록이 없어요. 보유 종목을 눌러 <b>판매</b>를 기록하면 여기에 쌓여요.</div>'}
 function luNow(h){const P=luPicks().find(x=>x.code===h.code)||(LU&&LU.prev||[]).find(x=>x.code===h.code);return P&&P.now?P.now.p:null}
 function drawLUHold(){const h=luhold(),el=$('#luhold');if(!el)return;if(!h){el.style.display='none';return}el.style.display='';
