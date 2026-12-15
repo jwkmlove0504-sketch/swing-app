@@ -37,7 +37,7 @@ def _summary(code):
     return {"sum": sm, "wics": wics}
 
 
-def _news(code):
+def _news(code, name=None):
     j = E.jget(f"https://m.stock.naver.com/api/news/stock/{code}?pageSize=12")
     out, seen = [], set()
     for grp in j:
@@ -48,6 +48,8 @@ def _news(code):
             seen.add(tt[:18])
             out.append({"t": tt, "o": it.get("officeName"), "d": (it.get("datetime") or "")[:12],
                         "u": it.get("mobileNewsUrl") or "", "b": html.unescape(re.sub(r"<[^>]+>", "", it.get("body") or ""))[:90]})
+    if name:
+        out.sort(key=lambda x: name not in x["t"])   # 종목 이름이 제목에 있는 기사 먼저
     return out[:6]
 
 
@@ -139,7 +141,7 @@ def corp_run(force=False):
             print("[기업개요 오류]", code, e)
         try:
             if force or not d.get("at") or d["at"] < (now - timedelta(minutes=30)).strftime("%Y%m%d%H%M"):
-                d["news"] = _news(code)
+                d["news"] = _news(code, d.get("name"))
                 d["tr"] = _trend(code)
                 d["ig"] = _integ(code)
                 d["story"] = _story(d)
