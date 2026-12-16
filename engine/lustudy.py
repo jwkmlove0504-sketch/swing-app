@@ -215,7 +215,8 @@ def tier_main():
                 t = "2순위C: +20~29% 고가 마감+신고가+50억"
             else:
                 continue
-            ev.append({"t": t, "code": u[0], "d": x["d"], "e": x["c"], "amt": amt, "n": cs[i + 1], "n2": cs[i + 2]})
+            ev.append({"t": t, "code": u[0], "d": x["d"], "e": x["c"], "amt": amt, "n": cs[i + 1], "n2": cs[i + 2],
+                       "fw": cs[i + 1:i + 21], "r20": x["c"] / cs[i - 20]["c"] - 1})
     need = sorted({e["code"] for e in ev})
     with ThreadPoolExecutor(6) as ex:
         D = dict(zip(need, ex.map(lambda c: E.get_disc(c, "20191001", max_pages=15), need)))
@@ -230,6 +231,44 @@ def tier_main():
         r = gap_ret(e["e"], e["n"], e["n2"], up_open=5) - COST
         G.setdefault(e["t"], []).append((e["d"], r, e["n"]["o"] / e["e"] - 1 >= 0.05, e["n"]["h"] / e["e"] - 1 >= 0.15, e["n"]["l"] / e["e"] - 1 <= -0.07))
         e["ok"] = True
+    if os.environ.get("LS_HOLD"):
+        # 결정 시점: 다음날(1일차) 시초가 +5% 미만, 장중 −7%·+15% 둘 다 안 닿음 → 15:20 정리 vs 계속 보유
+        ev3 = [e for e in ev if e.get("ok") and (e["t"].startswith("1순위") or e["t"].startswith("2순위B")) and len(e["fw"]) >= 21 - 1]
+        def hold_ret(e, N, tg=15, st=7):
+            E0, up, dn = e["e"], e["e"] * (1 + tg / 100), e["e"] * (1 - st / 100)
+            for k, b in enumerate(e["fw"][1:N]):
+                if b["o"] <= dn or b["o"] >= up:
+                    return b["o"] / E0 - 1
+                if b["l"] <= dn:
+                    return -st / 100
+                if b["h"] >= up:
+                    return tg / 100
+            return e["fw"][N - 1]["c"] / E0 - 1
+        D = []
+        for e in ev3:
+            n = e["fw"][0]
+            if n["o"] >= e["e"] * 1.05 or n["l"] <= e["e"] * 0.93 or n["h"] >= e["e"] * 1.15:
+                continue
+            D.append(e)
+        print("[HOLD] 결정 시점 사례", len(D), "/", len(ev3))
+        def st_(v):
+            k = len(v); return f"{k}회 승률 {sum(1 for x in v if x > 0) / k * 100:.1f}% 평균 {sum(v) / k * 100:+.2f}% 최악 {min(v) * 100:.1f}%"
+        groups = {"전체": D, "1일차 종가 수익 중": [e for e in D if e["fw"][0]["c"] > e["e"]],
+                  "1일차 종가 손실 중": [e for e in D if e["fw"][0]["c"] <= e["e"]],
+                  "사기 전 20일 +50%↑(흐름 강함)": [e for e in D if e["r20"] >= 0.5],
+                  "흐름 강함 + 1일차 수익 중": [e for e in D if e["r20"] >= 0.5 and e["fw"][0]["c"] > e["e"]]}
+        for g, L in groups.items():
+            if len(L) < 15:
+                print("[HOLD]", g, "표본 부족", len(L)); continue
+            print(f"[HOLD] ■ {g}")
+            print("[HOLD]   1일차 15:20 정리(현재 규칙):", st_([e["fw"][0]["c"] / e["e"] - 1 - COST for e in L]))
+            for N in (2, 3, 5, 10, 20):
+                v = [hold_ret(e, N) - COST for e in L]
+                yr = {}
+                for e, r in zip(L, v):
+                    yr.setdefault(e["d"][:4], []).append(r - (e["fw"][0]["c"] / e["e"] - 1 - COST))
+                print(f"[HOLD]   +15%/−7% 닿을 때까지 최대 {N}일:", st_(v), "| 연도별 차이(보유−정리) %p", {y: round(sum(a) / len(a) * 100, 1) for y, a in sorted(yr.items())})
+        return
     if os.environ.get("LS_PAIR"):
         ev3 = [e for e in ev if e.get("ok") and (e["t"].startswith("1순위") or e["t"].startswith("2순위B"))]
         by_day = {}
