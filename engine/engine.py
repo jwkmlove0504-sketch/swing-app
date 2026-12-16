@@ -2699,6 +2699,12 @@ def _run_mode(mode):
                 corp.corp_run()       # 추천·보유 종목 기업정보·뉴스 (30분마다)
             except Exception as e:
                 print("[기업정보 오류]", e)
+            if hm >= 1540:
+                try:
+                    import minlog
+                    minlog.run()      # 단타 후보 다음날 분봉 기록 (하루 1번)
+                except Exception as e:
+                    print("[분봉 기록 오류]", e)
             if hm <= 1200:      # 아침 브리핑이 아직이면 (예약 지연 대비)
                 inbox_run()
     elif mode == "corp":
