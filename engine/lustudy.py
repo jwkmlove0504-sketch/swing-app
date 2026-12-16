@@ -231,6 +231,64 @@ def tier_main():
         r = gap_ret(e["e"], e["n"], e["n2"], up_open=5) - COST
         G.setdefault(e["t"], []).append((e["d"], r, e["n"]["o"] / e["e"] - 1 >= 0.05, e["n"]["h"] / e["e"] - 1 >= 0.15, e["n"]["l"] / e["e"] - 1 <= -0.07))
         e["ok"] = True
+    if os.environ.get("LS_MIN"):
+        # 다음날 분봉으로 '최고가 시각'과 시각별 매도 성적 (분봉은 최근 약 7거래일만 제공)
+        import json as _j
+        lim = os.environ.get("LS_MIN_FROM", "20261204")
+        evm = [e for e in ev if e["d"] >= lim and e["t"].startswith(("1순위", "2순위B", "2순위A"))]
+        print("[MIN] 사례", len(evm))
+        T = ["0900", "0905", "0910", "0915", "0920", "0930", "1000", "1100", "1300", "1520"]
+        rows = []
+        for e in evm:
+            d1 = e["n"]["d"]
+            try:
+                M = _j.loads(E.http_get(f"https://api.stock.naver.com/chart/domestic/item/{e['code']}/minute?startDateTime={d1}0900&endDateTime={d1}1530"))
+            except Exception as ex:
+                print("[MIN] 실패", e["code"], ex); continue
+            M = [m for m in M if m["localDateTime"][:8] == d1]
+            if len(M) < 300:
+                continue
+            hi = max(M, key=lambda m: m["highPrice"]); lo = min(M, key=lambda m: m["lowPrice"])
+            px = {}
+            for t in T:
+                c = [m for m in M if m["localDateTime"][8:12] <= t]
+                px[t] = (c[-1]["currentPrice"] if t != "0900" else M[0]["openPrice"])
+            E0 = e["e"]
+            # 현재 규칙
+            o = M[0]["openPrice"]; rule = None
+            if o >= E0 * 1.05: rule = o / E0 - 1
+            else:
+                for m in M:
+                    if m["lowPrice"] <= E0 * 0.93: rule = -0.07; break
+                    if m["highPrice"] >= E0 * 1.15: rule = 0.15; break
+                if rule is None: rule = px["1520"] / E0 - 1
+            rows.append({"code": e["code"], "d": d1, "t": e["t"][:3], "hit": hi["localDateTime"][8:12], "lot": lo["localDateTime"][8:12],
+                         "hi": hi["highPrice"] / E0 - 1, "gap": o / E0 - 1, "px": {t: px[t] / E0 - 1 for t in T}, "rule": rule})
+        n = len(rows)
+        print("[MIN] 분봉 있는 사례", n)
+        if not n: return
+        bk = [("09:00~09:05", "0900", "0905"), ("09:06~09:15", "0906", "0915"), ("09:16~09:30", "0916", "0930"), ("09:31~10:30", "0931", "1030"),
+              ("10:31~13:00", "1031", "1300"), ("13:01~15:30", "1301", "1530")]
+        for lab, a, b in bk:
+            k = sum(1 for r in rows if a <= r["hit"] <= b)
+            print(f"[MIN] 최고가 시각 {lab}: {k}회 ({k / n * 100:.0f}%)")
+        print(f"[MIN] 최고가 평균 {sum(r['hi'] for r in rows) / n * 100:+.1f}%")
+        for t in T:
+            v = [r["px"][t] - COST for r in rows]
+            print(f"[MIN] {t[:2]}:{t[2:]}에 전량 매도: 승률 {sum(1 for x in v if x > 0) / n * 100:.0f}% 평균 {sum(v) / n * 100:+.2f}% 최악 {min(v) * 100:.1f}%")
+        v = [r["rule"] - COST for r in rows]
+        print(f"[MIN] 현재 규칙: 승률 {sum(1 for x in v if x > 0) / n * 100:.0f}% 평균 {sum(v) / n * 100:+.2f}% 최악 {min(v) * 100:.1f}%")
+        g = [r for r in rows if r["gap"] < 0.05]
+        if g:
+            print("[MIN] -- 시초가 +5% 미만이었던 날만", len(g))
+            for t in ("0905", "0910", "0915", "0930", "1000", "1520"):
+                v = [r["px"][t] - COST for r in g]
+                print(f"[MIN]   {t[:2]}:{t[2:]} 매도: 승률 {sum(1 for x in v if x > 0) / len(g) * 100:.0f}% 평균 {sum(v) / len(g) * 100:+.2f}%")
+            v = [r["rule"] - COST for r in g]
+            print(f"[MIN]   현재 규칙: 승률 {sum(1 for x in v if x > 0) / len(g) * 100:.0f}% 평균 {sum(v) / len(g) * 100:+.2f}%")
+        for r in sorted(rows, key=lambda r: r["d"]):
+            print(f"[MIN] {r['d']} {r['code']} {r['t']} 시초 {r['gap'] * 100:+.1f}% 최고 {r['hi'] * 100:+.1f}%@{r['hit']} 09:10 {r['px']['0910'] * 100:+.1f}% 15:20 {r['px']['1520'] * 100:+.1f}% 규칙 {r['rule'] * 100:+.1f}%")
+        return
     if os.environ.get("LS_HOLD"):
         # 결정 시점: 다음날(1일차) 시초가 +5% 미만, 장중 −7%·+15% 둘 다 안 닿음 → 15:20 정리 vs 계속 보유
         ev3 = [e for e in ev if e.get("ok") and (e["t"].startswith("1순위") or e["t"].startswith("2순위B")) and len(e["fw"]) >= 21 - 1]
