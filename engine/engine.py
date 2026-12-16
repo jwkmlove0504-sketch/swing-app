@@ -2751,6 +2751,19 @@ def _run_mode(mode):
                 print("=== OK", u, len(t)); print(re.sub(r"\s+", " ", t[:700]))
             except Exception as e:
                 print("=== FAIL", u, e)
+    elif mode == "diag_min":
+        c = "294570"
+        for u in [f"https://fchart.stock.naver.com/sise.nhn?symbol={c}&timeframe=minute&count=3000&requestType=0",
+                  f"https://api.stock.naver.com/chart/domestic/item/{c}/minute?startDateTime=202512010900&endDateTime=202512011530",
+                  f"https://api.stock.naver.com/chart/domestic/item/{c}/minute?startDateTime=202611020900&endDateTime=202611021530",
+                  f"https://api.stock.naver.com/chart/domestic/item/{c}/minute?startDateTime=202612150900&endDateTime=202612151530",
+                  f"https://api.stock.naver.com/chart/domestic/item/{c}/minute5?startDateTime=202606010900&endDateTime=202606011530",
+                  f"https://m.stock.naver.com/front-api/external/chart/domestic/info?symbol={c}&requestType=1&startTime=20251201&endTime=20251202&timeframe=minute"]:
+            try:
+                t = http_get(u)
+                print("=== OK", u, len(t)); print(t[:300].replace("\n", " ")); print("...", t[-300:].replace("\n", " "))
+            except Exception as e:
+                print("=== FAIL", u, e)
     elif mode == "diag_corp":
         c = "294570"
         try:
