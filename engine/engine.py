@@ -22,7 +22,17 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 ETF_WORDS = ("KODEX", "TIGER", "KBSTAR", "RISE ", "ACE ", "SOL ", "HANARO", "ARIRANG", "KOSEF",
              "PLUS ", "1Q ", "TIMEFOLIO", "KIWOOM", "WON ", "BNK ", "마이다스", "히어로즈",
              "에셋플러스", "파워 ", "TREX", "FOCUS", "UNICORN", "VITA", "ETN", "스팩", "리츠")
-COST = 0.003  # 수수료+거래세 대략
+COST = 0.003  # 수수료+거래세 대략 (모델·검증용)
+SELL_TAX = 0.002  # 2026 매도 증권거래세 (코스피 0.05%+농특세 0.15%, 코스닥 0.20%)
+
+
+def net_pnl(buy, sell, q, fee_pct=None):
+    """실제 손익: 가격 차이 − 산 때 수수료 − 판 때 수수료 − 거래세 (원 미만 버림)"""
+    try:
+        f = float(fee_pct) / 100 if fee_pct is not None else 0.00015
+    except Exception:
+        f = 0.00015
+    return (sell - buy) * q - math.floor(buy * q * f) - math.floor(sell * q * f) - math.floor(sell * q * SELL_TAX)
 
 
 def cfg():
@@ -2055,6 +2065,13 @@ def stock_name(code):
 
 
 def process_inbox(M):
+    # 2026-12-17: 예전 판매 기록 손익을 실제 수수료·세금 기준으로 한 번 다시 계산
+    for t in M.get("trades") or []:
+        if not t.get("net") and t.get("buy") and t.get("sell") and t.get("qty"):
+            new = round(net_pnl(t["buy"], t["sell"], t["qty"]))
+            M["realized"] = M.get("realized", 0) + new - t.get("pnl", 0)
+            t["pnl"], t["net"] = new, 1
+            t["ret"] = round(new / (t["buy"] * t["qty"]) * 100, 2)
     topic = cfg().get("inbox_topic")
     if not topic:
         return 0
@@ -2105,11 +2122,11 @@ def process_inbox(M):
                 if pos:
                     q = min(float(a.get("qty") or pos["qty"]), pos["qty"])
                     sp = float(a["price"])
-                    pnl = (sp - pos["price"]) * q - sp * q * COST
+                    pnl = net_pnl(pos["price"], sp, q, a.get("fee"))
                     M["trades"].insert(0, {"id": cid, "code": pos["code"], "name": pos["name"], "kind": pos["kind"],
                                            "buy": pos["price"], "sell": sp, "qty": q, "in": pos["date"],
-                                           "out": a.get("date") or now_kst().strftime("%Y-%m-%d"),
-                                           "pnl": round(pnl), "ret": round((sp / pos["price"] - 1 - COST) * 100, 2)})
+                                           "out": a.get("date") or now_kst().strftime("%Y-%m-%d"), "net": 1,
+                                           "pnl": round(pnl), "ret": round(pnl / (pos["price"] * q) * 100, 2)})
                     M["realized"] = M.get("realized", 0) + round(pnl)
                     pos["qty"] -= q
                     if pos["qty"] <= 1e-9:
@@ -2126,6 +2143,8 @@ def process_inbox(M):
                 if not any(x["code"] == a.get("code") and x["date"] == a.get("date") for x in ms):
                     ms.append({"code": a.get("code"), "name": a.get("name"), "price": a.get("price"), "date": a.get("date")})
                 M["misses"] = ms[-300:]
+            elif act == "unmiss":
+                M["misses"] = [x for x in M.get("misses", []) if not (x["code"] == a.get("code") and x["date"] == a.get("date"))]
             elif act == "setting":
                 M.setdefault("settings", {}).update({k: v for k, v in a.items() if k in ("monthly", "goal")})
             n += 1
