@@ -45,7 +45,7 @@ def load_events():
                 continue
             hi = max(y["h"] for y in cs[i - 250:i])
             ev.append({"code": u[0], "name": u[1] if len(u) > 1 else "", "d": x["d"], "e": x["c"], "ch": ch, "amt": amt,
-                       "newhi": x["c"] > hi, "n": cs[i + 1], "b": bucket(ch)})
+                       "newhi": x["c"] > hi, "n": cs[i + 1], "n2": cs[i + 2] if i + 2 < len(cs) and cs[i + 2]["d"] < today else None, "b": bucket(ch)})
     return ev
 
 
@@ -185,7 +185,47 @@ def part_b(ev):
         print(f"[B]   {k}: {len(v)}일 · 이긴 날 {sum(1 for x in v if x > 0)}일 · 하루 평균 {sum(v) / len(v) * 100:+.2f}% · 누적 {(math.prod(1 + x for x in v) - 1) * 100:+.1f}%")
 
 
+def part_open(ev):
+    """시간외로 못 산 경우: 다음날 시초가에 사서 대응 (일봉 근사, 장중 손절·익절은 손절 먼저 가정)"""
+    print("[O] ===== 다음날 시초가 매수 (전날 후보 종목) =====")
+    GB = [("시초가 −3% 미만", -9, -0.03), ("시초가 −3~0%", -0.03, 0), ("시초가 0~+3%", 0, 0.03), ("시초가 +3~+10%", 0.03, 0.10), ("시초가 +10% 이상", 0.10, 9)]
+    def intraday(n, stop, tg):
+        o = n["o"]
+        if n["l"] <= o * (1 - stop): return -stop
+        if tg and n["h"] >= o * (1 + tg): return tg
+        return n["c"] / o - 1
+    def overnight(e, stop):     # 시초가 매수 → 다음다음날 시초가 매도 (손절만)
+        n, n2 = e["n"], e["n2"]; o = n["o"]
+        if n["l"] <= o * (1 - stop): return -stop
+        if not n2: return None
+        if n2["o"] <= o * (1 - stop): return n2["o"] / o - 1
+        return n2["o"] / o - 1
+    pools = [("상한가+신고가(1순위급)", [e for e in ev if e["b"] == "상한가" and e["newhi"]]),
+             ("상한가 전체", [e for e in ev if e["b"] == "상한가"]),
+             ("+18~29%", [e for e in ev if e["b"] == "+18~29%"])]
+    for pn, P in pools:
+        print(f"[O] ■ {pn} {len(P)}회")
+        for gl, a, z in GB:
+            L = [e for e in P if a <= e["n"]["o"] / e["e"] - 1 < z]
+            if len(L) < 30: continue
+            out = [f"[O]   {gl} ({len(L)}회, {len(L) / len(P) * 100:.0f}%)"]
+            for lab, f in (("종가 매도", lambda e: e["n"]["c"] / e["n"]["o"] - 1),
+                           ("손절3·익절5", lambda e: intraday(e["n"], 0.03, 0.05)),
+                           ("손절3·익절10", lambda e: intraday(e["n"], 0.03, 0.10)),
+                           ("손절5·다음날 시초가", lambda e: overnight(e, 0.05))):
+                v = [x - COST for x in (f(e) for e in L) if x is not None]
+                out.append(f"{lab}: 승률 {sum(1 for x in v if x > 0) / len(v) * 100:.0f}% 평균 {sum(v) / len(v) * 100:+.2f}%")
+            print(" | ".join(out))
+    # 다음날 상한가 근접 종목을 다음날 시초가에? → 이미 전날 정보만으로 고를 수 있는 것만. 연도별 일관성: 상한가+신고가, 시초가 −3~+3%, 종가 매도
+    L = [e for e in ev if e["b"] == "상한가" and e["newhi"] and -0.03 <= e["n"]["o"] / e["e"] - 1 < 0.03]
+    yr = {}
+    for e in L: yr.setdefault(e["d"][:4], []).append(e["n"]["c"] / e["n"]["o"] - 1 - COST)
+    print("[O] 상한가+신고가 · 시초가 −3~+3% · 종가 매도 연도별", {y: round(sum(a) / len(a) * 100, 2) for y, a in sorted(yr.items())})
+
+
 if __name__ == "__main__":
+    if os.environ.get("TEN_OPEN"):
+        ev = load_events(); print("후보", len(ev)); part_open(ev); raise SystemExit
     ev = load_events()
     print("후보", len(ev))
     part_a(ev)
