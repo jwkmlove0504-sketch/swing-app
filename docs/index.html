@@ -287,7 +287,7 @@ details.fold>.fb h3{font-size:13px;color:var(--t3);margin:14px 0 8px;font-weight
   <div class="card"><b>⚡ 단타 — 사는 법·파는 법</b>
    <ol><li>15:15 무렵 "⏳ 예비 후보" 알림 → 카카오에 미리 띄워 두기</li>
    <li><b>15:30 정각</b> 상한가로 마감했으면 바로 <b>시간외 종가</b> 매수 주문 (먼저 넣은 순서로 체결 · 16:00까지 기다리기). 15:31쯤 "⚡ 확정 후보" 알림도 와요</li>
-   <li>못 샀으면 <b>16:00~20:00 애프터마켓</b>에서 같은 가격(종가) 지정가로 다시 주문 → 실시간 체결. 종가보다 비싸게 사지 않기. 그래도 못 사면 그날은 쉬기 (다음날 9시 이후 쫓아 사지 않기)</li>
+   <li>못 샀으면 16:00에 카카오 <b>미체결 내역</b> 확인 → 15:30 주문이 살아 있으면(넥스트레이드 종목) 그대로 두고, 없어졌으면 <b>16:00~20:00 애프터마켓</b>에서 같은 가격(종가) 지정가로 다시 주문 → 실시간 체결. 종가보다 비싸게 사지 않기. 그래도 못 사면 그날은 쉬기 (다음날 9시 이후 쫓아 사지 않기)</li>
    <li>사자마자 <b>−7% 손절</b> 자동 설정 (2026-12 검증: −5%보다 승률·수익 모두 높음)</li>
    <li>다음 날 <b>08:55쯤 예상 체결가가 매수가보다 높으면(+1%든 +5%든)</b> 시장가로 전량 판매 (시초가에 체결돼요 · 아침 알림이 와요)</li><li>매수가보다 낮게 시작하면 바로 팔지 말고, +15% 알림이 오면 <b>전량 매도</b> (손절은 카카오 자동 감시, 익절은 알림 보고 직접)</li>
    <li>다음날 15:05 "⚡ 단타 정리" 알림 → 상한가가 아니면 <b>15:20 전에 전부 팔기</b></li></ol>
@@ -758,7 +758,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261217194408';
+const VERSION='20261217195038';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
