@@ -231,6 +231,21 @@ def tier_main():
         r = gap_ret(e["e"], e["n"], e["n2"], up_open=5) - COST
         G.setdefault(e["t"], []).append((e["d"], r, e["n"]["o"] / e["e"] - 1 >= 0.05, e["n"]["h"] / e["e"] - 1 >= 0.15, e["n"]["l"] / e["e"] - 1 <= -0.07))
         e["ok"] = True
+    if os.environ.get("LS_OPEN"):
+        ev3 = [e for e in ev if e.get("ok") and (e["t"].startswith("1순위") or e["t"].startswith("2순위B"))]
+        R = {"현재 규칙(시초+5%면 시초가, 아니면 −7/+15/15:20)": lambda e: gap_ret(e["e"], e["n"], e["n2"], up_open=5),
+             "무조건 시초가 전량": lambda e: e["n"]["o"] / e["e"] - 1,
+             "시초가 플러스면 시초가, 마이너스면 −7/+15/15:20": lambda e: gap_ret(e["e"], e["n"], e["n2"], up_open=0),
+             "시초가 마이너스면 시초가 정리, 아니면 현재 규칙": lambda e: gap_ret(e["e"], e["n"], e["n2"], up_open=5, dn_open=-0.01)}
+        for t0 in ("1순위", "2순위B", ""):
+            L = [e for e in ev3 if e["t"].startswith(t0)]
+            print(f"[OPEN] ■ {t0 or '1+2순위'} {len(L)}회")
+            for k, f in R.items():
+                v = [f(e) - COST for e in L]; yr = {}
+                for e, r in zip(L, v):
+                    yr.setdefault(e["d"][:4], []).append(r)
+                print(f"[OPEN]   {k}: 승률 {sum(1 for x in v if x > 0) / len(v) * 100:.1f}% 평균 {sum(v) / len(v) * 100:+.2f}% 최악 {min(v) * 100:.1f}% | 연도별 {{{', '.join(f'{y}: {sum(a) / len(a) * 100:+.1f}' for y, a in sorted(yr.items()))}}}")
+        return
     if os.environ.get("LS_MIN"):
         # 다음날 분봉으로 '최고가 시각'과 시각별 매도 성적 (분봉은 최근 약 7거래일만 제공)
         import json as _j
