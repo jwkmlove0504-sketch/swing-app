@@ -2680,6 +2680,17 @@ def _run_mode(mode):
     elif mode == "us":
         import us
         us.us_run(force=True)
+    elif mode == "diag_code":
+        c = os.environ.get("DIAG_CODE", "136540")
+        for u in [f"https://m.stock.naver.com/api/stock/{c}/basic", f"https://api.stock.naver.com/chart/domestic/item/{c}/day?startDateTime=202612150000&endDateTime=202612172359"]:
+            try:
+                print("===", u); print(http_get(u)[:1500])
+            except Exception as e:
+                print("FAIL", e)
+        try:
+            print("=== candles", get_candles(c, 3))
+        except Exception as e:
+            print("FAIL candles", e)
     elif mode == "luprecheck":
         import lu
         lu.pre_run(dry=True)
