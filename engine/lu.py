@@ -4,14 +4,14 @@
  조건 (6년 연구에서 가장 나았던 조합): 오늘 상한가 마감 + 52주 신고가 + 최근 90일 악재 공시 없음
           + ETF·ETN·우선주·스팩 제외 + 거래대금 50억 이상 → 거래대금 1위
  과거 통계(1,480회, 오늘 종가 매수): 다음날 상한가 15.7% · 평균 +4.4% · 중간값 +1.4% · 하위10% −12% · 최악 −47%
- 규칙: 시간외 종가(15:40~16:00) 매수 또는 다음날 시초가 0~+10%일 때만 / 손절 −7% / 다음날 시초가 +5%↑면 시초가 전량 / +15% 전량 매도 / 다음날 15:20 전 정리 / 최대 2종목
+ 규칙: 시간외 종가(15:40~16:00) 매수 또는 다음날 시초가 0~+10%일 때만 / 손절 −7% / 다음날 시초가 플러스면 시초가 전량 / +15% 전량 매도 / 다음날 15:20 전 정리 / 최대 3종목
  결과: docs/data/lu.json (실제 성적 누적)
 """
 import os
 import engine as E
 
 
-N_PICK, STOP = 2, 7      # 2026-12 검증: 최대 2종목(낙폭 −41%→−27%), 손절 −7%(승률 53→58%, 평균 +4.7→+5.1%)
+N_PICK, STOP = 3, 7      # 2026-12-17 검증: 최대 3종목(이긴 날 80.9→83.1%, 함께 손실 날 5.1→3.6%), 손절 −7%
 
 
 def _up_list():
@@ -203,7 +203,8 @@ def lu_run(force=False):
             r["bad"] = []
         r["ok"] = r["new_high"] and r["at_close"] and not r["bad"] and amt >= 50
         # 2순위 (2026-12-11 검증): 상한가 마감 + 거래대금 50억↑ + 악재 없음 + 상장 1년↑, 신고가는 아님 → 6년 2,011회 승률 66.6% · 평균 +4.8% (매년 +3.6~5.9%)
-        r["ok2"] = (not r["ok"]) and r["at_close"] and not r["bad"] and amt >= 50 and len(cs) >= 250
+        # 2026-12-17: 상한가+신고가+거래대금 20~50억도 2순위 (6년 45회 승률 87% · 평균 +13%)
+        r["ok2"] = (not r["ok"]) and r["at_close"] and not r["bad"] and len(cs) >= 250 and (amt >= 50 or (r["new_high"] and amt >= 20))
         cands.append(r)
     cands.sort(key=lambda r: (not r["ok"], not r.get("ok2"), -r["amt"]))
     for r in cands[:15]:
@@ -232,8 +233,9 @@ def lu_run(force=False):
                       "open_max": _tick_down(e * 1.10), "cat": p.get("cat"), "disc": p.get("disc", []),
                       "news": p.get("news", []), "themes": p.get("themes", []), "tier": p["tier"]})
     S["picks"] = picks
-    S["tiers"] = {"1순위": {"win": 68.6, "avg": 5.97, "n": 1186, "gap5": 50.1, "hit15": 53.2, "stop": 33.3, "desc": "상한가 + 52주 신고가 + 거래대금 50억↑ + 악재 없음"},
-                  "2순위": {"win": 66.6, "avg": 4.84, "n": 2011, "gap5": 49.0, "hit15": 45.4, "stop": 34.9, "desc": "상한가 + 거래대금 50억↑ + 악재 없음 (신고가 아님)"}}
+    # 2026-12-17 규칙(시초가 플러스면 시초가 전량 / 마이너스면 −7·+15·15:20) 기준 6년 성적. gap5 = 시초가 플러스 비율
+    S["tiers"] = {"1순위": {"win": 80.5, "avg": 5.97, "n": 1189, "gap5": 75.4, "hit15": 3.4, "stop": 15.6, "desc": "상한가 + 52주 신고가 + 거래대금 50억↑ + 악재 없음"},
+                  "2순위": {"win": 79.6, "avg": 5.04, "n": 2017, "gap5": 75.6, "hit15": 2.5, "stop": 15.5, "desc": "상한가 + 거래대금 50억↑(신고가면 20억↑) + 악재 없음"}}
     S["pick"] = picks[0] if picks else None
     if picks:
         for pk in picks:
@@ -241,7 +243,7 @@ def lu_run(force=False):
         S["history"] = S["history"][:80]
         E.push(f"⚡ 단타 후보 {len(picks)}종목: " + ", ".join(x["name"] + ("(2순위)" if x["tier"] == "2순위" else "") for x in picks),
                " / ".join(f"{x['name']} 종가 {x['price']:,.0f}원·손절 {x['stop']:,}원" for x in picks) +
-               f" · 18:00까지 시간외로 사거나 내일 시초가 0~+10%일 때만 · 단타 금액의 1/{N_PICK}씩 · 내일 시초가 +5%↑ 또는 +15% 알림이면 전량 · 15:20 전 정리 (고위험)", 3, ["zap"])
+               f" · 18:00까지 시간외로 사기 · 남은 단타 현금을 똑같이 나눠서 · 내일 시초가 플러스면 장 시작 때 전량, 마이너스면 +15% 알림 때 전량 · 15:20 전 정리 (고위험)", 3, ["zap"])
     else:
         S["history"].insert(0, {"date": today, "none": True})
         S["history"] = S["history"][:80]
