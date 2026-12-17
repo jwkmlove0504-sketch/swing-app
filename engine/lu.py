@@ -115,14 +115,14 @@ def cat_stats(rows):
             for k, g in sorted(out.items(), key=lambda x: -x[1]["n"])]
 
 
-def pre_run():
+def pre_run(dry=False):
     """15:12~15:30 예비 후보: 지금 상한가이고 조건에 맞는 종목 (15:30 마감 확인 후 바로 시간외 종가 주문하도록)"""
     path = os.path.join(E.DOCS_DATA, "lu.json")
     S = E.jload(path, {})
     now = E.now_kst()
     today = now.strftime("%Y%m%d")
     hm = now.hour * 100 + now.minute
-    if not (1512 <= hm < 1530) or S.get("pre_date") == today or now.weekday() >= 5:
+    if not dry and (not (1512 <= hm < 1530) or S.get("pre_date") == today or now.weekday() >= 5):
         return
     rows = []
     for r in _up_list():
@@ -130,7 +130,7 @@ def pre_run():
             continue
         try:
             cs = E.get_candles(r["code"], 260)
-            if cs[-1]["d"] != today:
+            if cs[-1]["d"] != today and not dry:
                 continue
             ind = E.Ind(cs)
             i = len(ind.c) - 1
@@ -148,6 +148,8 @@ def pre_run():
         if ok1 or ok2:
             rows.append({"code": r["code"], "name": r["name"], "price": ind.c[i], "amt": round(amt), "tier": "1순위" if ok1 else "2순위"})
     rows.sort(key=lambda r: (r["tier"] != "1순위", -r["amt"]))
+    if dry:
+        print("[예비 후보 시험]", rows[:5]); return
     S["pre_date"] = today
     S["pre"] = {"date": today, "t": now.strftime("%H:%M"), "list": rows[:5]}
     E.jsave(path, S)

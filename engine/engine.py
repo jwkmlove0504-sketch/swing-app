@@ -2675,6 +2675,9 @@ def _run_mode(mode):
     elif mode == "us":
         import us
         us.us_run(force=True)
+    elif mode == "luprecheck":
+        import lu
+        lu.pre_run(dry=True)
     elif mode == "lufast":
         # 15:12~15:35 1분마다: 15:15 예비 후보 → 15:31 확정 후보 (시간외 종가는 먼저 주문한 순서라 빨리 알려야 함)
         import lu
