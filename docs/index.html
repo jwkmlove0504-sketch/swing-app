@@ -428,22 +428,22 @@ function luMiss(code){const P=luPicks().find(x=>x.code===code);if(!P)return;cons
 // 체결 기록: 산 후보 vs 못 산 후보의 다음날 성적 (규칙 기준)
 function luFill(){const H=(LU&&LU.history||[]).filter(h=>h.code&&h.ret_rule!=null),M=ls('lumiss',[]).concat((MY&&MY.misses||[]).filter(x=>!ls('lurej2',[]).includes(x.date+x.code)||ls('lumiss',[]).some(y=>y.code===x.code&&y.date===x.date))),A=(MY&&MY.positions||[]).concat(MY&&MY.trades||[]).filter(x=>x.kind==='lu');
  const add=(d,n)=>{const t=new Date(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8)+n);return t.getFullYear()+String(t.getMonth()+1).padStart(2,'0')+String(t.getDate()).padStart(2,'0')};
- const B=[],X=[];H.forEach(h=>{const lim=add(h.date,4);if(A.some(x=>x.code===h.code&&(x.date||x.in||'')>=h.date&&(x.date||x.in||'')<=lim))B.push(h.ret_rule);else if(M.some(x=>x.code===h.code&&x.date===h.date))X.push(h.ret_rule)});
+ const B=[],X=[],LB=ls('lubuy',[]);H.forEach(h=>{const lim=add(h.date,4);if(LB.includes(h.date+h.code)||A.some(x=>x.code===h.code&&(x.date||x.in||'')>=h.date&&(x.date||x.in||'')<=lim))B.push(h.ret_rule);else if(M.some(x=>x.code===h.code&&x.date===h.date))X.push(h.ret_rule)});
  const av=v=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null;return {b:B.length,bav:av(B),m:X.length,mav:av(X)}}
 // 최근 추천 내 선택 (구매함 / 못 샀어요 / 거절 / 미정) — 잘못 누른 것은 여기서 고쳐요
-function luStatus(h){const A=(MY&&MY.positions||[]).concat(MY&&MY.trades||[]).filter(x=>x.kind==='lu'&&x.code===h.code&&(x.date||x.in||'')>=h.date);
+function luStatus(h){if(ls('lubuy',[]).includes(h.date+h.code))return 'buy';const A=(MY&&MY.positions||[]).concat(MY&&MY.trades||[]).filter(x=>x.kind==='lu'&&x.code===h.code&&(x.date||x.in||'')>=h.date);
  if(A.length||luholds().some(x=>x.code===h.code))return 'buy';if(ls('lumiss',[]).some(x=>x.code===h.code&&x.date===h.date))return 'miss';if(ls('lurej2',[]).includes(h.date+h.code))return 'rej';return 'none'}
 const LUST={buy:['구매함','ok'],miss:['못 샀어요','warn'],rej:['거절','bad'],none:['선택 안 함','']};
-function luChoices(){const seen=new Set(),out=[];[...(LU&&LU.picks||[]),...(LU&&LU.history||[])].forEach(h=>{if(!h||!h.code||h.none)return;const k=h.date+h.code;if(seen.has(k))return;seen.add(k);out.push(h)});return out.slice(0,9)}
+function luChoices(){const seen=new Set(),out=[];[...(LU&&LU.picks||[]),...(LU&&LU.history||[])].forEach(h=>{if(!h||!h.code||h.none)return;const k=h.date+h.code;if(seen.has(k))return;seen.add(k);out.push(h)});return out.slice(0,15)}
 function drawLuChoice(){const el=$('#luchoice');if(!el)return;const L=luChoices();if(!L.length){el.innerHTML='';return}
  el.innerHTML=`<h2 style="margin-top:4px">🗂 최근 추천 · 내 선택 <small>잘못 눌렀으면 눌러서 고쳐요</small></h2><div class="card" style="padding:4px 14px">${L.map(h=>{const st=luStatus(h),[lb,c]=LUST[st];
   return `<div class="li" style="cursor:pointer" onclick="openLuChoice('${h.date}','${h.code}')"><span>${h.name} <span class="mut" style="font-size:12px">${+h.date.slice(4,6)}/${+h.date.slice(6)} · ${num(h.price)}원</span></span><span class="tag ${c}">${lb}</span></div>`}).join('')}</div>`}
 function openLuChoice(d,code){const h=luChoices().find(x=>x.date===d&&x.code===code);if(!h)return;const st=luStatus(h);
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">${h.name} · ${+d.slice(4,6)}/${+d.slice(6)} 추천</b><button class="back" onclick="closeSheet()">닫기</button></div>
  <p class="mut" style="font-size:13px;margin:8px 0 0">지금: <b>${LUST[st][0]}</b>${h.ret_rule!=null?` · 다음날 규칙대로 했다면 ${sg(h.ret_rule)}`:''}</p>
- ${st==='buy'?'<p class="mut" style="font-size:13px">구매 기록이 있어요. 구매·판매 수정은 홈 화면에서 해요.</p>':`<div class="ab" style="margin-top:12px"><button onclick="setLuChoice('${d}','${code}','miss')">못 샀어요</button><button onclick="setLuChoice('${d}','${code}','rej')">거절 (일부러 안 삼)</button><button onclick="setLuChoice('${d}','${code}','none')">선택 취소</button></div>`}`;$('#sheet').classList.add('on')}
+ ${st==='buy'&&!ls('lubuy',[]).includes(d+code)?'<p class="mut" style="font-size:13px">구매 기록이 있어요. 구매·판매 수정은 홈 화면에서 해요.</p>':`<div class="ab" style="margin-top:12px;flex-wrap:wrap"><button class="buyb" onclick="setLuChoice('${d}','${code}','buy')">구매함</button><button onclick="setLuChoice('${d}','${code}','miss')">못 샀어요</button><button onclick="setLuChoice('${d}','${code}','rej')">거절 (일부러 안 삼)</button><button onclick="setLuChoice('${d}','${code}','none')">선택 취소</button></div><p class="mut" style="font-size:12px;margin:8px 0 0">「구매함」은 체결 기록용 표시예요. 손익까지 남기려면 홈 「＋추가」로 산 값을 넣고, 이미 팔았으면 판매 기록도 해 주세요.</p>`}`;$('#sheet').classList.add('on')}
 function setLuChoice(d,code,st){const h=luChoices().find(x=>x.date===d&&x.code===code);if(!h)return;const k=d+code;
- lsSet('lurej2',ls('lurej2',[]).filter(x=>x!==k));lsSet('lumiss',ls('lumiss',[]).filter(x=>!(x.code===code&&x.date===d)));
+ lsSet('lurej2',ls('lurej2',[]).filter(x=>x!==k));lsSet('lubuy',ls('lubuy',[]).filter(x=>x!==k));if(st==='buy'){const B=ls('lubuy',[]);B.push(k);lsSet('lubuy',B.slice(-200))}lsSet('lumiss',ls('lumiss',[]).filter(x=>!(x.code===code&&x.date===d)));
  if(st==='miss'){const M=ls('lumiss',[]);M.push({date:d,code,name:h.name,price:h.price});lsSet('lumiss',M.slice(-200));sendOp({act:'miss',code,name:h.name,price:h.price,date:d})}
  else sendOp({act:'unmiss',code,date:d});
  if(st!=='none'){const R=ls('lurej2',[]);R.push(k);lsSet('lurej2',R.slice(-60))}
@@ -497,7 +497,7 @@ function addSave(){if(Date.now()-(window._adT||0)<2000)return;window._adT=Date.n
  else{const Q=qhold();Q[AC.code]={price:pr,qty:q,date:d,name:AC.name};lsSet('qhold',Q)}
  closeSheet();draw();toast2(`${AC.name} 보유에 추가했어요`)}
 /* 백업·복원 */
-const BK=['ucfg','hold','luhold','qhold','mytrades','lurej2','luhold'];
+const BK=['ucfg','hold','luhold','qhold','mytrades','lurej2','luhold','lumiss','lubuy'];
 function openBackup(){const o={};BK.forEach(k=>{const v=localStorage.getItem(k);if(v!=null)o[k]=v});const code='DDAK1:'+btoa(unescape(encodeURIComponent(JSON.stringify(o))));
  $('#sbox').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">💾 내 기록 백업 · 옮기기</b><button class="back" onclick="closeSheet()">닫기</button></div>
  <p class="mut" style="font-size:13px;margin:8px 0 0">보유 종목·매매 기록·설정은 <b>이 폰(이 브라우저)에만</b> 저장돼요. 폰을 바꾸거나 다른 브라우저로 열기 전에 백업 코드를 복사해 두세요.</p>
@@ -795,7 +795,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261217200329';
+const VERSION='20261217201110';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
