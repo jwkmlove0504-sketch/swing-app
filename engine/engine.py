@@ -2675,6 +2675,11 @@ def _run_mode(mode):
     elif mode == "us":
         import us
         us.us_run(force=True)
+    elif mode == "lufast":
+        # 15:12~15:35 1분마다: 15:15 예비 후보 → 15:31 확정 후보 (시간외 종가는 먼저 주문한 순서라 빨리 알려야 함)
+        import lu
+        lu.pre_run()
+        lu.lu_run()
     elif mode == "session":
         hm = now_kst().hour * 100 + now_kst().minute
         try:
@@ -2688,7 +2693,9 @@ def _run_mode(mode):
             tick()
             try:
                 import lu
-                lu.lu_run()       # 15:32 이후 1번: 익일 상한가 후보 / 다음날 15:05 정리 알림
+                lu.pre_run()      # 15:12~15:30 예비 후보
+                lu.lu_run()       # 15:31 이후 1번: 익일 상한가 후보 / 다음날 15:05 정리 알림
+                lu.retry_run()    # 16:00 이후 1번: 못 샀으면 시간외 단일가로 다시 주문
             except Exception as e:
                 print("[단타 오류]", e)
             try:

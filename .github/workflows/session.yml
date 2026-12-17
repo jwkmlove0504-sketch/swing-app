@@ -28,7 +28,18 @@ jobs:
           end=$(( $(date +%s) + 340*60 ))
           while [ $(date +%s) -lt $end ]; do
             H=$(TZ=Asia/Seoul date +%H%M); D=$(TZ=Asia/Seoul date +%u)
-            if [ "$D" -gt 5 ] || [ "$H" -ge 1600 ] || [ "$H" -lt 0800 ]; then echo "장 시간 아님 - 종료"; break; fi
+            if [ "$D" -gt 5 ] || [ "$H" -ge 1612 ] || [ "$H" -lt 0800 ]; then echo "장 시간 아님 - 종료"; break; fi
+            # 15:12~15:35: 1분마다 단타만 (15:15 예비 후보 → 15:31 확정 후보를 빨리)
+            if [ "$H" -ge 1512 ] && [ "$H" -lt 1535 ]; then
+              git pull --rebase -q || true
+              python engine/engine.py lufast || true
+              git add docs/data
+              if ! git diff --cached --quiet; then
+                git commit -qm "lufast $(TZ=Asia/Seoul date +%m-%d_%H:%M)"
+                for i in 1 2 3; do git push -q && break; git pull --rebase -q; sleep 3; done
+              fi
+              sleep 50; continue
+            fi
             git pull --rebase -q || true
             python engine/engine.py session || true
             git add docs/data

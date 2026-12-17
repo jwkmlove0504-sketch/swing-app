@@ -115,6 +115,79 @@ def cat_stats(rows):
             for k, g in sorted(out.items(), key=lambda x: -x[1]["n"])]
 
 
+def pre_run():
+    """15:12~15:30 예비 후보: 지금 상한가이고 조건에 맞는 종목 (15:30 마감 확인 후 바로 시간외 종가 주문하도록)"""
+    path = os.path.join(E.DOCS_DATA, "lu.json")
+    S = E.jload(path, {})
+    now = E.now_kst()
+    today = now.strftime("%Y%m%d")
+    hm = now.hour * 100 + now.minute
+    if not (1512 <= hm < 1530) or S.get("pre_date") == today or now.weekday() >= 5:
+        return
+    rows = []
+    for r in _up_list():
+        if E.excluded(r["name"]) or "ETN" in r["name"].upper():
+            continue
+        try:
+            cs = E.get_candles(r["code"], 260)
+            if cs[-1]["d"] != today:
+                continue
+            ind = E.Ind(cs)
+            i = len(ind.c) - 1
+            hi52 = max(ind.h[-251:-1]) if len(ind.h) > 21 else 1e18
+            amt = ind.c[i] * ind.v[i] / 1e8
+            at_hi = ind.c[i] >= ind.h[i] * 0.999
+            newhi = ind.c[i] > hi52
+            bad = E.bad_disc(E.get_disc(r["code"]), today, 90)[:1]
+        except Exception as e:
+            print("[예비 후보 오류]", r.get("name"), e)
+            continue
+        # 마감까지 15분 남아 거래대금은 조금 낮춰서 봄 (확정은 15:31에 원래 기준으로)
+        ok1 = at_hi and newhi and not bad and amt >= 40
+        ok2 = at_hi and not bad and len(cs) >= 250 and (amt >= 40 or (newhi and amt >= 15))
+        if ok1 or ok2:
+            rows.append({"code": r["code"], "name": r["name"], "price": ind.c[i], "amt": round(amt), "tier": "1순위" if ok1 else "2순위"})
+    rows.sort(key=lambda r: (r["tier"] != "1순위", -r["amt"]))
+    S["pre_date"] = today
+    S["pre"] = {"date": today, "t": now.strftime("%H:%M"), "list": rows[:5]}
+    E.jsave(path, S)
+    if rows:
+        E.push(f"⏳ 단타 예비 후보 {min(len(rows), 5)}종목 ({now.strftime('%H:%M')})",
+               " / ".join(f"{r['name']} {r['price']:,.0f}원" + ("(2순위)" if r["tier"] == "2순위" else "") for r in rows[:5])
+               + " · 카카오에 미리 띄워 두고, 15:30에 상한가로 마감했으면 바로 '시간외 종가' 매수 주문 (위에서부터 최대 3종목, 단타 금액의 3분의 1씩). 확정 후보 알림은 15:31쯤 와요",
+               4, ["hourglass"])
+    else:
+        print("[예비 후보] 없음")
+
+
+def retry_run():
+    """16:00 이후 1번: 오늘 후보를 못 샀으면 시간외 단일가로 다시 주문 안내"""
+    path = os.path.join(E.DOCS_DATA, "lu.json")
+    S = E.jload(path, {})
+    now = E.now_kst()
+    today = now.strftime("%Y%m%d")
+    hm = now.hour * 100 + now.minute
+    if not (1600 <= hm < 1750) or S.get("retry_date") == today or S.get("date") != today:
+        return
+    picks = [p for p in (S.get("picks") or []) if p.get("date") == today]
+    S["retry_date"] = today
+    E.jsave(path, S)
+    if not picks:
+        return
+    try:
+        my = E.jload(os.path.join(E.DOCS_DATA, "my.json"), {})
+        have = {p["code"] for p in my.get("positions") or [] if p.get("kind") == "lu"}
+    except Exception:
+        have = set()
+    left = [p for p in picks if p["code"] not in have]
+    if not left:
+        return
+    E.push("🔁 단타 못 샀다면: 시간외 단일가로 한 번 더",
+           " / ".join(f"{p['name']} {p['price']:,.0f}원" for p in left)
+           + " · 카카오에서 주문 종류 '시간외 단일가', 같은 가격으로 매수 주문 1번만 → 18:00까지 10분마다 자동으로 체결을 시도해요. 18:00까지 안 사지면 오늘은 쉬기 (내일 9시 이후 쫓아 사지 않기)",
+           4, ["repeat"])
+
+
 def lu_run(force=False):
     path = os.path.join(E.DOCS_DATA, "lu.json")
     S = E.jload(path, {})
@@ -164,7 +237,7 @@ def lu_run(force=False):
                 print("[단타 장중 오류]", e)
         if changed:
             E.jsave(path, S)
-    if (hm < 1532 or S.get("date") == today) and not force:
+    if (hm < 1531 or S.get("date") == today) and not force:
         return
     # 1) 지난 후보 성적 채우기
     for h in S["history"][:5]:
@@ -243,7 +316,7 @@ def lu_run(force=False):
         S["history"] = S["history"][:80]
         E.push(f"⚡ 단타 후보 {len(picks)}종목: " + ", ".join(x["name"] + ("(2순위)" if x["tier"] == "2순위" else "") for x in picks),
                " / ".join(f"{x['name']} 종가 {x['price']:,.0f}원·손절 {x['stop']:,}원" for x in picks) +
-               f" · 18:00까지 시간외로 사기 · 종목마다 단타 금액의 3분의 1씩 · 내일 시초가 플러스면 장 시작 때 전량, 마이너스면 +15% 알림 때 전량 · 15:20 전 정리 (고위험)", 3, ["zap"])
+               f" · 지금 바로 '시간외 종가'로 매수 주문(먼저 넣은 순서로 체결, 16:00까지 기다리기) → 못 사면 16:00에 '시간외 단일가' 같은 가격으로 한 번 더(18:00까지 10분마다 자동 체결 시도) · 종목마다 단타 금액의 3분의 1 · 내일 시초가 플러스면 장 시작 때 전량, 마이너스면 +15% 알림 때 전량 · 15:20 전 정리 (고위험)", 3, ["zap"])
     else:
         S["history"].insert(0, {"date": today, "none": True})
         S["history"] = S["history"][:80]
