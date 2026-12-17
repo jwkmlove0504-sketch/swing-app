@@ -2121,6 +2121,11 @@ def process_inbox(M):
                     M["realized"] = M.get("realized", 0) - t["pnl"]
                 M["positions"] = [p for p in M["positions"] if p["id"] != tid]
                 M["trades"] = [x for x in M["trades"] if x["id"] != tid]
+            elif act == "miss":     # 2026-12-17: 단타 후보를 시간외에 못 산 기록 (체결률·성적 비교용)
+                ms = M.setdefault("misses", [])
+                if not any(x["code"] == a.get("code") and x["date"] == a.get("date") for x in ms):
+                    ms.append({"code": a.get("code"), "name": a.get("name"), "price": a.get("price"), "date": a.get("date")})
+                M["misses"] = ms[-300:]
             elif act == "setting":
                 M.setdefault("settings", {}).update({k: v for k, v in a.items() if k in ("monthly", "goal")})
             n += 1
