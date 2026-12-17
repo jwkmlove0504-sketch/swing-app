@@ -216,7 +216,8 @@ def tier_main():
             else:
                 continue
             ev.append({"t": t, "code": u[0], "d": x["d"], "e": x["c"], "amt": amt, "n": cs[i + 1], "n2": cs[i + 2],
-                       "fw": cs[i + 1:i + 21], "r20": x["c"] / cs[i - 20]["c"] - 1})
+                       "fw": cs[i + 1:i + 21], "r20": x["c"] / cs[i - 20]["c"] - 1,
+                       "rs": [cs[k]["c"] / cs[k - 1]["c"] - 1 for k in range(i - 60, i)]})
     need = sorted({e["code"] for e in ev})
     with ThreadPoolExecutor(6) as ex:
         D = dict(zip(need, ex.map(lambda c: E.get_disc(c, "20191001", max_pages=15), need)))
@@ -231,6 +232,47 @@ def tier_main():
         r = gap_ret(e["e"], e["n"], e["n2"], up_open=5) - COST
         G.setdefault(e["t"], []).append((e["d"], r, e["n"]["o"] / e["e"] - 1 >= 0.05, e["n"]["h"] / e["e"] - 1 >= 0.15, e["n"]["l"] / e["e"] - 1 <= -0.07))
         e["ok"] = True
+    if os.environ.get("LS_DIV"):
+        rr = lambda e: (e["n"]["o"] / e["e"] - 1) if e["n"]["o"] > e["e"] else gap_ret(e["e"], e["n"], e["n2"])
+        try:
+            INDS = F.industries()
+        except Exception as ex:
+            print("[DIV] 업종 실패", ex); INDS = {}
+        def corr(a, b):
+            n = len(a); ma, mb = sum(a) / n, sum(b) / n
+            va = sum((x - ma) ** 2 for x in a); vb = sum((x - mb) ** 2 for x in b)
+            return sum((x - ma) * (y - mb) for x, y in zip(a, b)) / ((va * vb) ** 0.5 or 1)
+        ind = lambda e: (INDS.get(e["code"]) or (None,))[0]
+        okv = [e for e in ev if e.get("ok") and e["t"].startswith(("1순위", "2순위A", "2순위B"))]
+        byd = {}
+        for e in okv: byd.setdefault(e["d"], []).append(e)
+        print("[DIV] 업종 정보 있는 후보", sum(1 for e in okv if ind(e)), "/", len(okv))
+        same_ind = sum(1 for d, L in byd.items() if len(L) >= 2 and len({ind(e) for e in L if ind(e)}) < len([e for e in L if ind(e)]))
+        print("[DIV] 후보 2개 이상인 날", sum(1 for L in byd.values() if len(L) >= 2), "· 그중 같은 업종 겹치는 날", same_ind)
+        def pick(L, N, mode):
+            L = sorted(L, key=lambda e: (not e["t"].startswith("1순위"), not e["t"].startswith("2순위A"), -e["amt"]))
+            out = []
+            for e in L:
+                if len(out) >= N: break
+                if mode in ("업종", "둘다") and ind(e) and any(ind(x) == ind(e) for x in out): continue
+                if mode in ("상관", "둘다") and any(corr(e["rs"], x["rs"]) >= 0.4 for x in out): continue
+                out.append(e)
+            for e in L:                      # 못 채우면 그냥 채우지 않음(현금) — 비교용으로 '채움' 버전도
+                pass
+            return out
+        for N in (2, 3):
+            for mode in ("기본(거래대금 순)", "업종", "상관", "둘다"):
+                days, yr, allneg, crash = [], {}, 0, 0
+                for d in sorted(byd):
+                    c = pick(byd[d], N, mode)
+                    rs = [rr(e) - COST for e in c]
+                    r = sum(rs) / len(rs)
+                    days.append(r); yr.setdefault(d[:4], []).append(r)
+                    if len(c) >= 2 and all(x < 0 for x in rs): allneg += 1
+                    if r <= -0.05: crash += 1
+                multi = sum(1 for L in byd.values() if len(pick(L, N, mode)) >= 2)
+                print(f"[DIV] 최대 {N}종목 · {mode}: 이긴 날 {sum(1 for x in days if x > 0) / len(days) * 100:.1f}% · 하루 평균 {sum(days) / len(days) * 100:+.2f}% · 최악 {min(days) * 100:.1f}% · 함께 손실 {allneg}일/{multi}일({allneg / max(1, multi) * 100:.1f}%) · 하루 −5%↓ {crash}일 | 연도별 {{{', '.join(f'{y}: {sum(a) / len(a) * 100:+.2f}' for y, a in sorted(yr.items()))}}}")
+        return
     if os.environ.get("LS_THREE"):
         rr = lambda e: (e["n"]["o"] / e["e"] - 1) if e["n"]["o"] > e["e"] else gap_ret(e["e"], e["n"], e["n2"])
         okv = [e for e in ev if e.get("ok")]
