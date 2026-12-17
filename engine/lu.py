@@ -53,7 +53,7 @@ def _grade(prev, cs):
     # 규칙대로 했을 때 (종가 매수 → 손절 −5% / +15% 전량 / 종가 정리) 대략 수익
     lo, hi = n["l"] / e - 1, n["h"] / e - 1
     st = STOP / 100
-    if n["o"] / e - 1 >= GAP / 100:                 # 2026-12-11 채택: 시초가 +5%↑면 시초가 전량
+    if n["o"] > e * (1 + GAP / 100):                # 2026-12-17 채택: 시초가가 매수가보다 높으면(플러스) 시초가 전량
         r = n["o"] / e - 1
     elif n["o"] / e - 1 <= -st:
         r = n["o"] / e - 1
@@ -67,7 +67,7 @@ def _grade(prev, cs):
     return True
 
 
-GAP = 5  # 다음날 시초가가 +5% 이상이면 시초가(동시호가)에 전량 매도 — 6년 모든 해에서 개선 (승률 58→68%, 평균 +5.0→+5.5%)
+GAP = 0  # 다음날 시초가가 매수가보다 높으면(플러스면) 시초가(동시호가)에 전량 매도 — 2026-12-17 검증 3,200회: 승률 67→79%, 평균 +5.27→+5.40% (이전 +5% 기준)
 
 GOOD = ("공급계약", "수주", "영업실적", "잠정", "실적", "무상증자", "자기주식", "자사주", "특허", "품목허가", "허가", "승인",
         "임상", "인수", "합병", "신규시설", "투자판단", "기술이전", "라이선스", "MOU", "협약")
@@ -123,12 +123,12 @@ def lu_run(force=False):
     today = now.strftime("%Y%m%d")
     hm = now.hour * 100 + now.minute
     lasts = [x for x in (S.get("picks") or ([S["pick"]] if S.get("pick") else [])) if x.get("date") != today]
-    # 아침 알림 (08:30~09:00 1번): 동시호가 예상 체결가가 +5% 이상이면 시장가 전량 매도 주문
+    # 아침 알림 (08:30~09:00 1번): 동시호가 예상 체결가가 매수가보다 높으면 시장가 전량 매도 주문
     if lasts and 830 <= hm < 900 and S.get("am") != today and not force:
         S["am"] = today
         E.push("⚡ 단타 아침 확인: " + ", ".join(x["name"] for x in lasts),
-               "08:55쯤 카카오 예상 체결가 확인 → " + " · ".join(f"{x['name']} {_tick_down(x['price'] * (1 + GAP / 100)):,}원 이상이면 시장가 전량 판매" for x in lasts)
-               + " (시초가에 체결돼요). 아니면 평소대로 +15% 알림·15:20 정리", 4, ["sunrise"])
+               "08:55쯤 카카오 예상 체결가 확인 → " + " · ".join(f"{x['name']} 매수가 {x['price']:,.0f}원보다 높으면 시장가 전량 판매" for x in lasts)
+               + " (시초가에 체결돼요). 낮으면 그대로 두고 +15% 알림·15:20 정리 (−7% 손절은 카카오)", 4, ["sunrise"])
         E.jsave(path, S)
     # 다음날 정리 알림 (15:05 이후 1번)
     if lasts and hm >= 1505 and S.get("reminded") != today and not force:
@@ -146,10 +146,10 @@ def lu_run(force=False):
                     continue
                 last["now"] = {"p": x["c"], "h": x["h"], "l": x["l"], "o": x["o"], "t": now.strftime("%H:%M")}
                 fl = last.setdefault("flags", {})
-                if x["o"] >= last["price"] * (1 + GAP / 100) and not fl.get("gap") and hm <= 930:
+                if x["o"] > last["price"] * (1 + GAP / 100) and not fl.get("gap") and hm <= 930:
                     fl["gap"] = 1
-                    E.push(f"🟢 단타 시초가 +{(x['o'] / last['price'] - 1) * 100:.0f}%: {last['name']}",
-                           f"시초가 {x['o']:,}원 — 규칙: 시초가 +{GAP}% 이상이면 전량 매도. 아직 안 팔았다면 지금 판매하세요", 5, ["moneybag"])
+                    E.push(f"🟢 단타 시초가 +{(x['o'] / last['price'] - 1) * 100:.1f}%: {last['name']}",
+                           f"시초가 {x['o']:,}원 — 규칙: 시초가가 플러스면 전량 매도. 아직 안 팔았다면 지금 판매하세요", 5, ["moneybag"])
                 if x["l"] <= last["stop"] and not fl.get("stop"):
                     fl["stop"] = 1
                     E.push(f"🔴 단타 손절선: {last['name']}", f"{last['stop']:,}원(−{STOP}%) 도달 — 샀다면 카카오 자동 손절을 확인하세요", 5, ["warning"])

@@ -2215,11 +2215,11 @@ def update_my(M, s, full=False, hm=0):
             bd = str(p.get("date", "")).replace("-", "")
             held = sum(1 for d in ind.d if d > bd)
             o_today = ind.o[i] if ind.d[i] > bd else None
-            if o_today and o_today >= p["price"] * 1.05 and held >= 1:
-                p["status"], p["level"] = f"시초가 +{(o_today / p['price'] - 1) * 100:.0f}% — 전량 판매", "take"
+            if o_today and o_today > p["price"] and held >= 1:      # 2026-12-17: 시초가 플러스면 전량
+                p["status"], p["level"] = f"시초가 +{(o_today / p['price'] - 1) * 100:.1f}% — 전량 판매", "take"
                 if hm <= 930 and not flags.get(key("gap")):
                     flags[key("gap")] = today
-                    push(f"🟢 내 단타 시초가 +5%↑: {p['name']}", f"시초가 {o_today:,.0f}원 → 규칙대로 지금 전량 매도하세요", 5, ["moneybag"])
+                    push(f"🟢 내 단타 시초가 플러스: {p['name']}", f"시초가 {o_today:,.0f}원 → 규칙대로 지금 전량 매도하세요", 5, ["moneybag"])
             elif px <= p["stop"]:
                 p["status"], p["level"] = "손절가(−7%) 도달", "sell"
                 if not flags.get(key("stop")):
