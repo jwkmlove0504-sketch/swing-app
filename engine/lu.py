@@ -243,7 +243,7 @@ def lu_run(force=False):
         S["history"] = S["history"][:80]
         E.push(f"⚡ 단타 후보 {len(picks)}종목: " + ", ".join(x["name"] + ("(2순위)" if x["tier"] == "2순위" else "") for x in picks),
                " / ".join(f"{x['name']} 종가 {x['price']:,.0f}원·손절 {x['stop']:,}원" for x in picks) +
-               f" · 18:00까지 시간외로 사기 · 남은 단타 현금을 똑같이 나눠서 · 내일 시초가 플러스면 장 시작 때 전량, 마이너스면 +15% 알림 때 전량 · 15:20 전 정리 (고위험)", 3, ["zap"])
+               f" · 18:00까지 시간외로 사기 · 종목마다 단타 금액의 3분의 1씩 · 내일 시초가 플러스면 장 시작 때 전량, 마이너스면 +15% 알림 때 전량 · 15:20 전 정리 (고위험)", 3, ["zap"])
     else:
         S["history"].insert(0, {"date": today, "none": True})
         S["history"] = S["history"][:80]

@@ -541,11 +541,12 @@ def tick(force_scan=False, preview=False):
             else:
                 st["flags"].pop("pause_until", None)
         st["paused"] = paused
-        if hot and picks and not preview and not paused and st["flags"].get("hot") != today:
+        swoff = bool(s.get("swing_off"))   # 2026-12-17 사용자: 당분간 스윙 새 매수 중지(단타만). 보유 종목 매도 알림은 계속
+        if hot and picks and not preview and not paused and not swoff and st["flags"].get("hot") != today:
             st["flags"]["hot"] = today
             alert("info", f"⏸ 시장 과열: 60일선 위 종목 {b60:.0f}% (기준 {bmax}% 미만) — 오늘 매수 신호 {len(picks)}개는 쉬어 갑니다")
             push("⏸ 오늘은 매수 쉬기 (과열)", f"60일선 위 종목이 {b60:.0f}%로 시장이 너무 뜨거워요. 이럴 때 산 종목은 과거 성적이 나빴어요. 매수 신호 {len(picks)}개는 건너뜁니다.", 3, ["pause_button"])
-        if weak and picks and not preview and not paused:
+        if weak and picks and not preview and not paused and not swoff:
             alert("info", f"⏸ 시장 폭 약함: 60일선 위 종목 {b60:.0f}% (기준 {bmin}%) — 오늘 매수 신호 {len(picks)}개는 쉬어 갑니다")
             push("⏸ 오늘은 매수 쉬기", f"60일선 위 종목이 {b60:.0f}%뿐이라(기준 {bmin}%) 대부분 종목이 약한 장이에요. 매수 신호 {len(picks)}개는 건너뜁니다.", 3, ["pause_button"])
         # 2026-12-11 채택(공격형): 매수 신호를 먼저 채우고, 빈 칸이 남으면 관심 종목(정배열 직전)도 매수 — 두 기간 모두 수익↑
@@ -570,7 +571,8 @@ def tick(force_scan=False, preview=False):
             added.append(pos)
             title = f"{'🟡 관심 매수' if c.get('_w') else '🔵 매수 추천'}: {c['name']}"
             msg = f"{won(c['price'])} 근처 · 투자금의 1/{s['slots']} · 손절 {won(pos['stop'])}(−{s['stop_pct']}%) · " + exit_rule_txt(s, pos["target"])
-            push(title, msg, 5, ["chart_with_upwards_trend"])
+            if not swoff:
+                push(title, msg, 5, ["chart_with_upwards_trend"])   # 스윙 쉬는 중이면 매수 알림만 끔 (스윙 탭 기록은 그대로)
             alert("buy", f"{title} — {msg}")
         if not added and not preview:
             why = "시장 신호등 빨강 — 쉬어갑니다" if "red" in lights and picks else \
@@ -617,7 +619,7 @@ def tick(force_scan=False, preview=False):
             push("📋 오늘 마감 요약", " · ".join(lines) + f" | 누적 실현 {st['realized']:+,}원", 3, ["clipboard"])
 
     st["settings"] = {k: s.get(k) for k in ("capital", "slots", "stop_pct", "target_pct", "filters", "trail", "tstop",
-                                             "max_debt", "max_per", "max_pbr", "disc_days", "breadth60_min", "breadth60_max")}
+                                             "max_debt", "max_per", "max_pbr", "disc_days", "breadth60_min", "breadth60_max", "swing_off")}
     st["updated"] = now.strftime("%Y-%m-%d %H:%M")
     jsave(path, st)
     print("[완료]", st["updated"], "보유", len(st["positions"]), "추천", len(st["picks"]))
