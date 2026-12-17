@@ -239,8 +239,18 @@ def lu_run(force=False):
                 print("[단타 장중 오류]", e)
         if changed:
             E.jsave(path, S)
-    if (hm < 1531 or S.get("date") == today) and not force:
+    # 2026-12-17: 15:20~15:30 종가 동시호가에 상한가가 된 종목은 15:3x 목록에 늦게 올라옴(윈스테크넷) → 15:40·15:50에 다시 확인해 추가
+    re_ = False
+    if S.get("date") == today and not force:
+        rn = (S.get("re") or {}).get(today, 0)
+        if (hm >= 1540 and rn < 1) or (hm >= 1550 and rn < 2):
+            S["re"] = {today: rn + 1}
+            re_ = True
+        else:
+            return
+    elif hm < 1531 and not force:
         return
+    old_today = [x for x in (S.get("picks") or []) if x.get("date") == today] if re_ else []
     # 1) 지난 후보 성적 채우기
     for h in S["history"][:5]:
         if "next" not in h and h.get("code") and h.get("date") != today:
@@ -307,6 +317,11 @@ def lu_run(force=False):
                       "stop": _tick_down(e * (1 - STOP / 100)), "half": _tick_down(e * 1.15), "gap": _tick_down(e * (1 + GAP / 100)), "lu_next": _tick_down(e * 1.3),
                       "open_max": _tick_down(e * 1.10), "cat": p.get("cat"), "disc": p.get("disc", []),
                       "news": p.get("news", []), "themes": p.get("themes", []), "tier": p["tier"]})
+    added = picks
+    if re_:
+        oc = {x["code"] for x in old_today}
+        added = [x for x in picks if x["code"] not in oc][:max(0, N_PICK - len(old_today))]
+        picks = old_today + added
     S["picks"] = picks
     # 2026-12-17 규칙(시초가 플러스면 시초가 전량 / 마이너스면 −7·+15·15:20) 기준 6년 성적. gap5 = 시초가 플러스 비율
     S["tiers"] = {"1순위": {"win": 80.5, "avg": 5.97, "n": 1189, "gap5": 75.4, "hit15": 3.4, "stop": 15.6, "desc": "상한가 + 52주 신고가 + 거래대금 50억↑ + 악재 없음"},
@@ -316,10 +331,15 @@ def lu_run(force=False):
         for pk in picks:
             S["history"].insert(0, dict(pk))
         S["history"] = S["history"][:80]
+    if re_ and added:
+        E.push(f"⚡ 단타 추가 후보 {len(added)}종목: " + ", ".join(x["name"] + ("(2순위)" if x["tier"] == "2순위" else "") for x in added),
+               " / ".join(f"{x['name']} 종가 {x['price']:,.0f}원·손절 {x['stop']:,}원" for x in added) +
+               " · 장 마감 직전에 상한가가 돼서 늦게 잡혔어요. 지금 바로 '시간외 종가'(16:00까지) 또는 16:00~20:00 애프터마켓에서 종가 지정가로 · 종목마다 단타 금액의 3분의 1", 4, ["zap"])
+    if picks and not re_:
         E.push(f"⚡ 단타 후보 {len(picks)}종목: " + ", ".join(x["name"] + ("(2순위)" if x["tier"] == "2순위" else "") for x in picks),
                " / ".join(f"{x['name']} 종가 {x['price']:,.0f}원·손절 {x['stop']:,}원" for x in picks) +
                f" · 지금 바로 '시간외 종가'로 매수 주문(먼저 넣은 순서로 체결, 16:00까지 기다리기) → 못 사면 16:00~20:00 애프터마켓에서 같은 가격(종가) 지정가로 한 번 더 · 종목마다 단타 금액의 3분의 1 · 내일 시초가 플러스면 장 시작 때 전량, 마이너스면 +15% 알림 때 전량 · 15:20 전 정리 (고위험)", 3, ["zap"])
-    else:
+    if not picks:
         S["history"].insert(0, {"date": today, "none": True})
         S["history"] = S["history"][:80]
     # 3) 누적 성적
