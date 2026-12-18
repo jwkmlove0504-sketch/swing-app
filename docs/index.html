@@ -799,7 +799,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261218202112';
+const VERSION='20261218202506';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -1146,21 +1146,18 @@ function isMkt(d){const w=d.getUTCDay();return w>0&&w<6&&!KRX_HOL.has(ymd(d))}
 function nextMkt(){const d=kst();d.setUTCHours(12);do{d.setUTCDate(d.getUTCDate()+1)}while(!isMkt(d));return d}
 function closedTodo(){const T=[],nd=nextMkt(),lab=`${nd.getUTCMonth()+1}/${nd.getUTCDate()}(${'일월화수목금토'[nd.getUTCDay()]})`;
  luholds().forEach(h=>T.push({v:'단타 정리',c:'sell',t:h.name+' '+h.qty+'주',s:`${lab} 08:55 예상 체결가가 ${num(h.price)}원보다 높으면 시장가 전량 · 낮으면 +15%(${num(h.half)}원) 알림이면 전량 · 15:20 전 정리`,lu:h.code}));
- (ST.positions||[]).filter(p=>!mySold(p.code)).map(myPos).filter(p=>!p.skip).forEach(p=>{if(p.cur<=p.myStop*1.03)T.push({v:'주의',c:'up',t:p.name,s:`손절가 ${num(p.myStop)}원 가까움 · ${lab} 카카오 자동 손절이 걸려 있는지 확인`})});
+ myHoldings().filter(h=>h.kind==='swing'&&h.cur&&h.price&&h.cur<=h.price*0.95*1.03).forEach(h=>T.push({v:'주의',c:'up',t:h.name,s:`손절가 ${num(Math.round(h.price*0.95))}원 가까움 · ${lab} 카카오 자동 손절이 걸려 있는지 확인`}));
  Object.keys(qhold()).forEach(c=>{const r=qStatus(c);if(r&&(r.lv==='sell'||r.lv==='take'))T.push({v:r.lv==='sell'?'판매':'일부 판매',c:'sell',t:r.d.name+' (장기)',s:lab+' · '+r.S.filter(x=>x[0]===r.lv)[0][1]})});
  return {T,lab}}
 function todoList(){const T=[],k=todayKey(),s=ST.settings||{};
- (ST.alerts||[]).filter(a=>a.t.startsWith(k)&&(a.k==='buy'||a.k==='sell')).forEach(a=>{const m=a.m.split(' — '),buy=a.k==='buy';
-  const nm=m[0].replace(/^[^:]+:\s*/,''),pp=[...(ST.positions||[]),...(ST.picks||[])].find(x=>x.name===nm),code=pp?pp.code:'';
-  const per=PER('swing'),px=pp?(pp.entry||pp.price):0;
-  if(!buy)return;if(buy&&code&&(hold()[code]||{}).skip)return;
-  T.push({v:buy?'사기':'팔기',c:buy?'':'sell',t:nm,code:buy?code:'',sw:buy?'':(myHoldings().find(h=>h.kind==='swing'&&h.name===nm)||{}).code,s:buy?(px?`${num(px)}원 근처 · 약 ${Math.floor(per/px)}주 (${man(per)} 원) · 사면 구매, 안 사면 거절`:(m[1]||'')):(m[1]||'')})});
+ // 2026-12-18: '사기'는 홈 「오늘의 추천」과 같은 기준(실제 내 보유·빈 칸·남은 현금)으로만
+ try{todayPicks().S.forEach(x=>{const c=x.c,per=swPer();T.push({v:'사기',c:'',t:c.name,code:c.code,s:`${num(c.price)}원 근처 · 약 ${Math.floor(per/c.price)}주 (${man(per)} 원) · 사면 구매, 안 사면 거절`})})}catch(e){}
  myHoldings().filter(h=>h.kind==='swing'&&h.lv==='warn').forEach(h=>T.push({v:'주의',c:'up',t:h.name,s:h.status}));
  myHoldings().filter(h=>h.kind==='swing'&&(h.lv==='sell'||h.lv==='take')).forEach(h=>T.unshift({v:'팔기',c:'sell',t:h.name,s:`${h.status.split(' — ')[0]} · ${h.cur?num(h.cur)+'원 · '+sg((h.cur/h.price-1)*100,1)+' · ':''}판매 후 눌러서 기록`,sw:h.code}));
  if(US&&U().us)(US.alerts||[]).filter(a=>a.t.startsWith(k)&&!/바꿀 종목 없음/.test(a.m)).forEach(a=>{const sell=/매도/.test(a.m.slice(0,6));
   T.push({v:sell?'미국 팔기':'미국 주문',c:sell?'sell':'us',t:sell?a.m.replace(/^🔴 매도:\s*/,'').split(' → ')[0]:'오늘 밤 예약 주문',s:sell?'오늘 밤 매도 예약':a.m.replace(/^.*?—\s*/,'').replace(/ · 오늘 밤 예약 주문.*$/,'').replace(/ — 종목당.*$/,'').replace(/종목당 약 \d+만 원/,'')+` — 종목당 ${man(U().us/5)} 원`})});
  if(U().lu){const td=ymd(kst()),HL=luholds();
-  luPicks().forEach(P=>{const q=Math.floor(PER('lu')/P.price);if(P.date===td&&!HL.find(x=>x.code===P.code)&&!luRejected(P)&&HL.length<LU_N)T.push({v:'단타',c:'up',t:P.name+' (선택)',luc:P.code,s:`18:00까지 시간외 ${num(P.price)}원 × ${q}주 · 손절 ${num(P.stop)}원`})});
+  const nk=kst(),hmk=nk.getUTCHours()*100+nk.getUTCMinutes();todayPicks().L.forEach(x=>{const P=x.c,q=Math.floor(luPer()/P.price);if(P.date===td&&hmk<2000)T.push({v:'단타',c:'up',t:P.name+' (선택)',luc:P.code,s:`15:30 시간외 종가 → 못 사면 20:00까지 애프터마켓 · ${num(P.price)}원 × ${q}주 · 손절 ${num(P.stop)}원`})});
   HL.filter(h=>h.date!==td).forEach(h=>T.push({v:'단타 정리',c:'sell',t:h.name+' '+h.qty+'주',lu:h.code,s:`시초가가 ${num(h.price)}원보다 높으면 장 시작 때 전량 · +15%(${num(h.half)}원) 알림이면 전량 · 아니면 15:20 전 전부 · 판매 후 눌러서 기록`}))}
  Object.keys(qhold()).forEach(c=>{const r=qStatus(c);if(r&&(r.lv==='sell'||r.lv==='take'))T.push({v:r.lv==='sell'?'팔기':'일부 팔기',c:'sell',t:r.d.name+' (장기)',s:r.S.filter(x=>x[0]===r.lv)[0][1]})});
  if(U().lt&&LG&&LG.plan&&LG.plan.length&&LG.account&&(LG.account.months||[]).slice(-1)[0]===new Date(Date.now()+9*3600e3).toISOString().slice(0,7).replace('-','')&&new Date(Date.now()+9*3600e3).getUTCDate()<=5)
