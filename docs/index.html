@@ -50,6 +50,7 @@ h2{font-size:16px;margin:22px 4px 10px;display:flex;justify-content:space-betwee
 .sc3 span{display:block}
 .scl{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;font-size:13px;align-items:center}
 .scl i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.rule{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:var(--r);padding:12px 14px;margin-bottom:12px;font-size:13px;line-height:1.7;color:var(--t2)}.rule b{color:var(--t1)}.rule .rt{font-weight:700;color:var(--t1);font-size:14px;margin-bottom:4px}
 details.fold{background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px}
 details.fold>summary{list-style:none;padding:14px 16px;font-weight:700;font-size:15px;display:flex;justify-content:space-between;align-items:center;cursor:pointer}
 details.fold>summary::-webkit-details-marker{display:none}
@@ -198,6 +199,10 @@ details.fold>.fb h3{font-size:13px;color:var(--t3);margin:14px 0 8px;font-weight
 
  <!-- 단타 -->
  <section class="page" id="p-lu">
+  <div class="rule"><div class="rt">⚡ 단타 원칙 · 투자금의 1/3, 1종목</div>
+   <b>사기</b> 15:30 시간외 종가 → 못 사면 20:00까지 애프터마켓(종가 지정가) → 못 사면 쉬기<br>
+   <b>팔기</b> 다음 거래일 시초가가 <b>플러스면 9시 전량</b> · 마이너스면 <b>−7% 손절</b>(카카오 자동) / <b>+15%</b> 전량 / 15:20 전 정리<br>
+   <b>금지</b> 9시 이후 쫓아 사기 · 하루 넘겨 들고 가기</div>
   <div id="lumine"></div>
   <div id="luchoice"></div>
   <h2 style="margin-top:4px" id="luhead">⚡ 오늘의 상한가 후보 <small>하루 1종목 · 없으면 쉼</small></h2>
@@ -228,6 +233,10 @@ details.fold>.fb h3{font-size:13px;color:var(--t3);margin:14px 0 8px;font-weight
 
  <!-- 추천 -->
  <section class="page" id="p-pick">
+  <div class="rule"><div class="rt">🔵 스윙 원칙 · 최대 2종목, 종목당 투자금의 1/3</div>
+   <b>사기</b> 홈 「오늘의 추천」에 뜬 매수 신호만 (저점 + 골든크로스 · 재무·악재 필터 · 시장 체력 통과)<br>
+   <b>팔기</b> <b>−5% 손절</b>(카카오 자동) · <b>+20%</b> 알림 전량 · 🟠 <b>데드크로스</b> 알림 전량<br>
+   <b>금지</b> 떨어졌다고 장기로 바꾸기 · 신호 없는 날 아무거나 사기</div>
   <div class="seg seg4"><button class="on" data-s="picks">매수 신호</button><button data-s="watch">관심</button><button data-s="rejected">걸러진</button><button data-s="model">내 보유</button></div>
   <div id="mine_pick" style="display:none"></div>
   <div id="modelwrap" style="display:none"><div class="hl" id="mysw"></div><details class="fold" style="margin-top:12px"><summary>📊 참고: 앱 모의 운용 (규칙대로 자동 매매)</summary><div class="fb"><p class="note" style="margin-top:0" id="modelinfo"></p><div class="hl" id="modelpos"></div></div></details></div>
@@ -237,6 +246,10 @@ details.fold>.fb h3{font-size:13px;color:var(--t3);margin:14px 0 8px;font-weight
 
  <!-- 장기 -->
  <section class="page" id="p-long">
+  <div class="rule"><div class="rt">🌱 장기 원칙 · 매달 같은 날, 같은 금액</div>
+   <b>사기</b> 적립금의 약 70% 코어 ETF 3종 + 30% 우량주 TOP10 중 2~3종목 · 떨어져도 멈추지 않기 (−10/−20/−30% 알림 때 추가)<br>
+   <b>팔기</b> 🔴 <b>영업적자 · 악재 공시 · −25%+200일선 아래</b>면 전량 · 🟡 이익 30%↓는 다음 분기도 줄면 절반<br>
+   <b>익절</b> +30%·목표주가 도달 1/3 · +100% 절반 · 자동 손절은 걸지 않기 · 한 종목 20% 넘지 않게</div>
   <div class="seg" id="lseg"><button class="on" data-l="kr">🏢 국내 우량주 TOP10</button><button data-l="etf">🌱 코어 ETF 3종 적립</button></div>
   <div id="lg-kr">
    <div id="mine_long"></div>
@@ -800,7 +813,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261218203331';
+const VERSION='20261218210955';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
