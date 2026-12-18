@@ -2739,7 +2739,11 @@ def _run_mode(mode):
         c = os.environ.get("DIAG_CODE", "259960")
         for u in [f"https://m.stock.naver.com/api/stock/{c}/basic", f"https://polling.finance.naver.com/api/realtime/domestic/stock/{c}"]:
             try:
-                print("===", u); print(http_get(u)[:1500])
+                t = http_get(u); print("===", u)
+                j = json.loads(t); d = (j.get("datas") or [j])[0]
+                for k, v in d.items():
+                    if isinstance(v, (dict, list)) or "rice" in k or "Price" in k or "nxt" in k.lower() or "over" in k.lower():
+                        print("  ", k, json.dumps(v, ensure_ascii=False)[:600])
             except Exception as e:
                 print("FAIL", e)
         try:
