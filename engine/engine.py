@@ -2215,7 +2215,20 @@ def update_my(M, s, full=False, hm=0):
         i = len(ind.c) - 1
         px = ind.c[i]
         p["cur"], p["pct"] = px, round((px / p["price"] - 1) * 100, 2)
-        p["value"] = round(px * p["qty"])
+        p.pop("cur_src", None)
+        # 2026-12-18: 장 마감 뒤(15:40~20:05)·장 시작 전(08:00~08:55)에는 애프터·프리마켓 시세를 화면용으로 (매도 판단은 정규장 가격 그대로)
+        hm_ = now_kst().hour * 100 + now_kst().minute
+        if is_krx_day() and (1540 <= hm_ <= 2005 or 800 <= hm_ < 855):
+            try:
+                rj = json.loads(http_get(f"https://polling.finance.naver.com/api/realtime/domestic/stock/{p['code']}"))
+                om = ((rj.get("datas") or [{}])[0]).get("overMarketPriceInfo") or {}
+                op_ = fnum(str(om.get("overPrice") or "").replace(",", ""))
+                if op_ and om.get("localTradedAt", "")[:10].replace("-", "") == today:
+                    p["cur"], p["pct"] = op_, round((op_ / p["price"] - 1) * 100, 2)
+                    p["cur_src"] = "애프터마켓" if om.get("tradingSessionType") == "AFTER_MARKET" else "프리마켓"
+            except Exception as e:
+                print("[시간외 시세 오류]", p.get("name"), e)
+        p["value"] = round(p["cur"] * p["qty"])
         prev = (p.get("status"), p.get("level"))
         p["status"], p["level"] = "보유", "ok"
         key = lambda t: f"{p['id']}-{t}"
