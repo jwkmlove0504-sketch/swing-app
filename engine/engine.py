@@ -52,6 +52,27 @@ def now_kst():
     return datetime.now(KST)
 
 
+# 한국거래소 휴장일 (주말 제외) — 앱(index.html KRX_HOL)과 같게 유지
+KRX_HOL = {"20261225", "20261231", "20270101", "20270208", "20270209", "20270301", "20270505", "20270513",
+           "20270816", "20270914", "20270915", "20270916", "20271004", "20271011", "20271227", "20271231"}
+
+
+def is_krx_day(d=None):
+    d = d or now_kst()
+    return d.weekday() < 5 and d.strftime("%Y%m%d") not in KRX_HOL
+
+
+def next_krx_label(d=None):
+    """다음 거래일을 '월요일(12/21)'처럼 (내일이면 '내일')"""
+    d = d or now_kst()
+    n = d + timedelta(days=1)
+    while not is_krx_day(n):
+        n += timedelta(days=1)
+    if (n.date() - d.date()).days == 1:
+        return "내일"
+    return f"{'월화수목금토일'[n.weekday()]}요일({n.month}/{n.day})"
+
+
 def jload(path, default):
     try:
         with open(path, encoding="utf-8") as f:
@@ -2722,6 +2743,9 @@ def _run_mode(mode):
         lu.lu_run()
     elif mode == "session":
         hm = now_kst().hour * 100 + now_kst().minute
+        if not is_krx_day():
+            print("[휴장일] 오늘은 거래소 휴장 — 감시·알림 쉼")
+            return
         try:
             import us
             us.us_run()          # 하루 1번 (미국 종가 기준, 아침에 알림 → 밤에 예약 주문)
