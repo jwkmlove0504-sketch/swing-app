@@ -2022,7 +2022,7 @@ def build_report(code, name, mkt, kind="swing", extra=None):
                       if cfg().get("trail") and not cfg().get("target_pct") else f"익절: {d['swing']['target']:,}원 (+{tgt_pct}%) — 카카오 '수익률 팔기' 설정"),
                      (f"시간 정리: {(cfg().get('tstop') or [15, 5])[0]}거래일 안에 +{(cfg().get('tstop') or [15, 5])[1]}%를 못 넘으면 매도 알림 (돈이 오래 묶이지 않게)" if cfg().get("tstop") else "보유 기간 제한 없음"),
                      "데드크로스(5·20일선이 60일선 아래) 알림이 오면 남은 수량 매도",
-                     "한 종목에 투자금의 1/5 이상 넣지 않기"]
+                     "한 종목에 투자금의 1/3 이상 넣지 않기 (스윙 최대 2종목)"]
     d["kind"] = kind
     for k in ("weekly", "wdates"):
         d[k] = d.get(k, [])[-52:]

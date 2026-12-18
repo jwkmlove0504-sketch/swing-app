@@ -156,7 +156,7 @@ def pre_run(dry=False):
     if rows:
         E.push(f"⏳ 단타 예비 후보 {min(len(rows), 5)}종목 ({now.strftime('%H:%M')})",
                " / ".join(f"{r['name']} {r['price']:,.0f}원" + ("(2순위)" if r["tier"] == "2순위" else "") for r in rows[:5])
-               + " · 카카오에 미리 띄워 두고, 15:30에 상한가로 마감했으면 바로 '시간외 종가' 매수 주문 (위에서부터 최대 3종목, 단타 금액의 3분의 1씩). 확정 후보 알림은 15:31쯤 와요",
+               + " · 카카오에 미리 띄워 두고, 15:30에 상한가로 마감했으면 바로 '시간외 종가' 매수 주문 (위에서부터 1종목, 투자금의 3분의 1 · 못 사면 다음 종목). 확정 후보 알림은 15:31쯤 와요",
                4, ["hourglass"])
     else:
         print("[예비 후보] 없음")
@@ -334,7 +334,7 @@ def lu_run(force=False):
     if re_ and added:
         E.push(f"⚡ 단타 추가 후보 {len(added)}종목: " + ", ".join(x["name"] + ("(2순위)" if x["tier"] == "2순위" else "") for x in added),
                " / ".join(f"{x['name']} 종가 {x['price']:,.0f}원·손절 {x['stop']:,}원" for x in added) +
-               " · 장 마감 직전에 상한가가 돼서 늦게 잡혔어요. 지금 바로 '시간외 종가'(16:00까지) 또는 16:00~20:00 애프터마켓에서 종가 지정가로 · 종목마다 단타 금액의 3분의 1", 4, ["zap"])
+               " · 장 마감 직전에 상한가가 돼서 늦게 잡혔어요. 지금 바로 '시간외 종가'(16:00까지) 또는 16:00~20:00 애프터마켓에서 종가 지정가로 · 1종목만, 투자금의 3분의 1", 4, ["zap"])
     if picks and not re_:
         E.push(f"⚡ 단타 후보 {len(picks)}종목: " + ", ".join(x["name"] + ("(2순위)" if x["tier"] == "2순위" else "") for x in picks),
                " / ".join(f"{x['name']} 종가 {x['price']:,.0f}원·손절 {x['stop']:,}원" for x in picks) +

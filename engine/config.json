@@ -27,5 +27,5 @@
  "breadth60_min": 40,
  "watch_buy": false,
  "breadth60_max": 70,
- "swing_off": true
+ "swing_off": false
 }
