@@ -538,6 +538,9 @@ function reconcile(){const V=srvView();if(!V||!MY.seen)return;const L=localAll()
    if(l.qty)sendOp({act:'buy',code:l.code,name:l.name,kind:SK[l.kind],price:l.price,qty:l.qty,date:l.date||ymd(kst())})}
   else if(Math.abs(v.price-l.price)>0.5||Math.abs(v.qty-l.qty)>1e-6&&l.qty)sendOp({act:'edit',pid:v.id,price:l.price,qty:l.qty||v.qty,date:l.date||d8(v.date)})});
  gone.forEach(l=>{ch=true;if(l.kind==='swing'){const H=hold();if(H[l.code])H[l.code].sold={price:0,date:ymd(kst()),srv:1};lsSet('hold',H)}else if(l.kind==='lu')lsSet('luhold',luholds().filter(x=>x.code!==l.code));else{const Q=qhold();delete Q[l.code];lsSet('qhold',Q)}});
+ // 2-1) 서버에 같은 종목이 중복으로 들어간 경우 (이 폰 수량보다 많으면 최근 것부터 지움)
+ L.forEach(l=>{if(l.sold||!l.qty)return;const S=V.filter(x=>x.kind===SK[l.kind]&&x.code===l.code).sort((a,b)=>d8(b.date).localeCompare(d8(a.date)));let tot=S.reduce((a,x)=>a+x.qty,0);
+  for(const x of S){if(S.length<2||tot-x.qty<l.qty-1e-6)break;tot-=x.qty;sendOp({act:'del',target:x.id});S.splice(S.indexOf(x),1)}});
  // 3) 서버에만 있는 보유 → 이 폰으로 복원 (다른 폰·예전 기록)
  srvView().forEach(v=>{const k=LK[v.kind];if(L.some(l=>l.kind===k&&l.code===v.code))return;const dt=d8(v.date);ch=true;
   if(k==='swing')setHold(v.code,{price:v.price,qty:v.qty,name:v.name,date:dt});
@@ -796,7 +799,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261217201813';
+const VERSION='20261218201917';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];

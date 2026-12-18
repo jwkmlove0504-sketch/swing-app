@@ -2075,7 +2075,9 @@ def process_inbox(M):
     topic = cfg().get("inbox_topic")
     if not topic:
         return 0
-    since = M.get("last_id") or "all"
+    # 2026-12-18: ntfy는 메시지를 12시간만 보관 → 마지막 id가 지워지면 since=id로는 새 메시지를 못 받음(12-16 이후 수신 멈춤).
+    #             항상 보관 중인 전부를 받고, 이미 처리한 기록(seen)은 건너뜀
+    since = "all"
     try:
         txt = http_get(f"https://ntfy.sh/{topic}/json?poll=1&since={since}")
     except Exception as e:
