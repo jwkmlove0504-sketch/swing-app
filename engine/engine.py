@@ -2724,7 +2724,7 @@ def _run_mode(mode):
         us.us_run(force=True)
     elif mode == "diag_code":
         c = os.environ.get("DIAG_CODE", "136540")
-        for u in [f"https://m.stock.naver.com/api/stock/{c}/basic", f"https://api.stock.naver.com/chart/domestic/item/{c}/day?startDateTime=202612150000&endDateTime=202612172359"]:
+        for u in [f"https://m.stock.naver.com/api/stock/{c}/basic", f"https://polling.finance.naver.com/api/realtime/domestic/stock/{c}"]:
             try:
                 print("===", u); print(http_get(u)[:1500])
             except Exception as e:
