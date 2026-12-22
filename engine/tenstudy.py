@@ -223,7 +223,62 @@ def part_open(ev):
     print("[O] 상한가+신고가 · 시초가 −3~+3% · 종가 매도 연도별", {y: round(sum(a) / len(a) * 100, 2) for y, a in sorted(yr.items())})
 
 
+def part_2pm():
+    """오후 2시에 급등 중(+10~28%)인 종목을 사면? (분봉은 최근 약 7거래일만)"""
+    import time
+    today = E.now_kst().strftime("%Y%m%d")
+    uni = E.get_universe(40)
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(lambda u: F.load(u[0]), uni))
+    C = []
+    for u, r in zip(uni, res):
+        if not r or len(r[0]) < 260: continue
+        cs = r[0]
+        for i in range(len(cs) - 12, len(cs) - 1):
+            if i < 1: continue
+            p, x, n = cs[i - 1]["c"], cs[i], cs[i + 1]
+            if x["d"] < "20261210" or n["d"] >= today: continue
+            if x["h"] / p - 1 >= 0.12 and x["c"] * x["v"] / 1e8 >= 30:
+                hi = max(y["h"] for y in cs[max(0, i - 250):i])
+                C.append({"code": u[0], "d": x["d"], "p": p, "x": x, "n": n, "newhi": x["h"] > hi})
+    print("[P] 후보(그날 장중 +12% 이상 닿음)", len(C))
+    def mins(c):
+        try:
+            M = json.loads(E.http_get(f"https://api.stock.naver.com/chart/domestic/item/{c['code']}/minute?startDateTime={c['d']}0900&endDateTime={c['d']}1530"))
+            return [m for m in M if m["localDateTime"][:8] == c["d"]]
+        except Exception:
+            return []
+    with ThreadPoolExecutor(6) as ex:
+        MS = list(ex.map(mins, C))
+    rows = []
+    for c, M in zip(C, MS):
+        if len(M) < 300: continue
+        b = [m for m in M if m["localDateTime"][8:12] <= "1400"]
+        if not b: continue
+        px = b[-1]["currentPrice"]; g = px / c["p"] - 1
+        if not (0.10 <= g < 0.28): continue
+        amt14 = sum(m["currentPrice"] * (m.get("accumulatedTradingVolume") and 0 or 0) for m in b)
+        x, n = c["x"], c["n"]
+        lu_close = x["c"] / c["p"] - 1 >= 0.295
+        rule = (n["o"] / px - 1) if n["o"] > px else (-0.07 if n["l"] <= px * 0.93 else (0.15 if n["h"] >= px * 1.15 else n["c"] / px - 1))
+        rows.append({"d": c["d"], "code": c["code"], "g": g, "newhi": c["newhi"], "lu": lu_close,
+                     "close": x["c"] / px - 1, "nopen": n["o"] / px - 1, "rule": rule})
+    n = len(rows)
+    print("[P] 14:00에 +10~28%였던 사례", n, sorted({r['d'] for r in rows}))
+    if not n: return
+    def st_(v):
+        k = len(v); return f"{k}회 승률 {sum(1 for x in v if x > 0) / k * 100:.0f}% 평균 {sum(v) / k * 100:+.2f}% 최악 {min(v) * 100:.1f}%" if k else "0회"
+    for lab, G in (("전체", rows), ("14시 +20~28%", [r for r in rows if r["g"] >= 0.20]), ("14시 +10~20%", [r for r in rows if r["g"] < 0.20]),
+                   ("+ 52주 신고가", [r for r in rows if r["newhi"]]), ("결국 상한가 마감(사후)", [r for r in rows if r["lu"]]), ("상한가 못 감(사후)", [r for r in rows if not r["lu"]])):
+        print(f"[P] ■ {lab}: 상한가 마감 비율 {sum(1 for r in G if r['lu']) / max(1, len(G)) * 100:.0f}%")
+        print("[P]   그날 종가에 팔기:", st_([r["close"] - COST for r in G]))
+        print("[P]   다음날 시초가에 팔기:", st_([r["nopen"] - COST for r in G]))
+        print("[P]   단타 규칙(다음날 시초가 플러스 전량 / −7 / +15 / 종가):", st_([r["rule"] - COST for r in G]))
+
+
 if __name__ == "__main__":
+    if os.environ.get("TEN_2PM"):
+        part_2pm(); raise SystemExit
     if os.environ.get("TEN_OPEN"):
         ev = load_events(); print("후보", len(ev)); part_open(ev); raise SystemExit
     ev = load_events()
