@@ -276,7 +276,74 @@ def part_2pm():
         print("[P]   단타 규칙(다음날 시초가 플러스 전량 / −7 / +15 / 종가):", st_([r["rule"] - COST for r in G]))
 
 
+def part_easy():
+    """체결 쉬운 단타 후보 비교 (6년 일봉, 거래대금 100억↑ 유동성 종목, 비용 0.23%)"""
+    import math
+    C2 = 0.0023
+    today = E.now_kst().strftime("%Y%m%d")
+    uni = E.get_universe(40)
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(lambda u: F.load(u[0]), uni))
+    T = {k: [] for k in ("A 급락 반등: −5%↓ 마감·200일선 위 → 종가 매수, 다음날 시초가 매도",
+                         "A2 급락 반등: 위와 같고 다음날 종가 매도",
+                         "B 갭하락 반등: 시초가 −3%↓·200일선 위 → 시초가 매수, 그날 종가 매도",
+                         "B2 갭하락 −5%↓·200일선 위 → 시초가 매수, 종가 매도",
+                         "C 강한 마감: +3~8%·고가 마감·신고가 → 종가 매수, 다음날 시초가 매도",
+                         "C2 강한 마감 +3~8%·고가 마감(신고가 무관) → 종가 매수, 다음날 시초가 매도",
+                         "D 3일 연속 하락·200일선 위 → 종가 매수, 다음날 종가 매도",
+                         "E 눌림 반등: 20일선 위 상승추세에서 −3~−6% 하락 마감 → 종가 매수, 다음날 시초가 매도")}
+    for u, r in zip(uni, res):
+        if not r or len(r[0]) < 260:
+            continue
+        cs = r[0]
+        c = [x["c"] for x in cs]
+        for i in range(210, len(cs) - 1):
+            x, p, n = cs[i], cs[i - 1], cs[i + 1]
+            if n["d"] >= today or p["c"] <= 0:
+                continue
+            amt = x["c"] * x["v"] / 1e8
+            if amt < 100:
+                continue
+            ma200 = sum(c[i - 199:i + 1]) / 200
+            ma20 = sum(c[i - 19:i + 1]) / 20
+            ch = x["c"] / p["c"] - 1
+            gap = x["o"] / p["c"] - 1
+            d = x["d"]
+            if ch <= -0.05 and x["c"] > ma200:
+                T["A 급락 반등: −5%↓ 마감·200일선 위 → 종가 매수, 다음날 시초가 매도"].append((d, n["o"] / x["c"] - 1 - C2, amt))
+                T["A2 급락 반등: 위와 같고 다음날 종가 매도"].append((d, n["c"] / x["c"] - 1 - C2, amt))
+            if gap <= -0.03 and p["c"] > sum(c[i - 200:i]) / 200:
+                T["B 갭하락 반등: 시초가 −3%↓·200일선 위 → 시초가 매수, 그날 종가 매도"].append((d, x["c"] / x["o"] - 1 - C2, amt))
+                if gap <= -0.05:
+                    T["B2 갭하락 −5%↓·200일선 위 → 시초가 매수, 종가 매도"].append((d, x["c"] / x["o"] - 1 - C2, amt))
+            if 0.03 <= ch < 0.08 and x["c"] >= x["h"] * 0.99:
+                T["C2 강한 마감 +3~8%·고가 마감(신고가 무관) → 종가 매수, 다음날 시초가 매도"].append((d, n["o"] / x["c"] - 1 - C2, amt))
+                if x["c"] > max(y["h"] for y in cs[i - 250:i]):
+                    T["C 강한 마감: +3~8%·고가 마감·신고가 → 종가 매수, 다음날 시초가 매도"].append((d, n["o"] / x["c"] - 1 - C2, amt))
+            if c[i] < c[i - 1] < c[i - 2] < c[i - 3] and x["c"] > ma200:
+                T["D 3일 연속 하락·200일선 위 → 종가 매수, 다음날 종가 매도"].append((d, n["c"] / x["c"] - 1 - C2, amt))
+            if -0.06 < ch <= -0.03 and x["c"] > ma20 > sum(c[i - 39:i - 19]) / 20:
+                T["E 눌림 반등: 20일선 위 상승추세에서 −3~−6% 하락 마감 → 종가 매수, 다음날 시초가 매도"].append((d, n["o"] / x["c"] - 1 - C2, amt))
+    for k, L in T.items():
+        if not L:
+            print("[EZ]", k, "0회"); continue
+        v = [r for _, r, _ in L]
+        yr = {}
+        for d, r_, _ in L: yr.setdefault(d[:4], []).append(r_)
+        byd = {}
+        for d, r_, a in L: byd.setdefault(d, []).append((a, r_))
+        top = [max(g)[1] for d, g in sorted(byd.items())]     # 하루 1종목(거래대금 1등)
+        eq, pk, mdd = 1.0, 1.0, 0.0
+        for r_ in top:
+            eq *= 1 + r_ / 3; pk = max(pk, eq); mdd = min(mdd, eq / pk - 1)   # 투자금의 1/3만
+        print(f"[EZ] ■ {k}")
+        print(f"[EZ]   전체 {len(v)}회 승률 {sum(1 for x in v if x > 0) / len(v) * 100:.1f}% 평균 {sum(v) / len(v) * 100:+.2f}% 최악 {min(v) * 100:.1f}% | 연도별 {{{', '.join(f'{y}: {sum(a) / len(a) * 100:+.2f}' for y, a in sorted(yr.items()))}}}")
+        print(f"[EZ]   하루 1종목(거래대금 1등): {len(top)}일 승률 {sum(1 for x in top if x > 0) / len(top) * 100:.1f}% 평균 {sum(top) / len(top) * 100:+.2f}% · 1/3 투자 시 6년 누적 {(eq - 1) * 100:+.0f}% · 최대낙폭 {mdd * 100:.1f}%")
+
+
 if __name__ == "__main__":
+    if os.environ.get("TEN_EASY"):
+        part_easy(); raise SystemExit
     if os.environ.get("TEN_2PM"):
         part_2pm(); raise SystemExit
     if os.environ.get("TEN_OPEN"):
