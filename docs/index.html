@@ -205,6 +205,7 @@ details.fold>.fb h3{font-size:13px;color:var(--t3);margin:14px 0 8px;font-weight
    <b>금지</b> 9시 이후 쫓아 사기 · 하루 넘겨 들고 가기</div>
   <div id="lumine"></div>
   <div id="luchoice"></div>
+  <div id="pmlab"></div>
   <h2 style="margin-top:4px" id="luhead">⚡ 오늘의 상한가 후보 <small>하루 1종목 · 없으면 쉼</small></h2>
   <div class="hl" id="lucard2"></div>
   <div id="lu_mine"></div>
@@ -361,14 +362,14 @@ const FRESH=['data/state.json','data/lu.json','data/my.json','data/market.json']
 async function getj(u){const L=[get1(u)];if(RAW&&FRESH.includes(u))L.push(get1(RAW+'docs/'+u,4000));const R=(await Promise.allSettled(L)).filter(x=>x.status==='fulfilled').map(x=>x.value);
  if(!R.length)throw new Error('no data');const tk=o=>o.updated||o.time||(o.close&&o.close.time)||(o.morning&&o.morning.time)||'';return R.sort((a,b)=>(tk(b)>tk(a)?1:-1))[0]}
 async function load(manual){
- const F=['state','backtest','long','quality','my','brief','lu','market','forecast','corp'],R=await Promise.all(F.map(f=>getj('data/'+f+'.json').catch(()=>null)));
+ const F=['state','backtest','long','quality','my','brief','lu','market','forecast','corp','pm'],R=await Promise.all(F.map(f=>getj('data/'+f+'.json').catch(()=>null)));
  const sig=R.map(x=>x&&(x.updated||x.time||'')).join('|')+'#'+(window._lsSig||'');if(!manual&&sig===window._dataSig&&ST&&Date.now()-(window._lastDraw||0)<300000){return}window._dataSig=sig;
- [ST,BT,LG,QQ,MY,BR,LU,MK,FC,CP]=R;US=null;
+ [ST,BT,LG,QQ,MY,BR,LU,MK,FC,CP,PM]=R;US=null;
  $('#errbox').innerHTML=ST?'':'<div class="err">데이터를 불러오지 못했어요. 인터넷 연결을 확인하고 ↻를 눌러 주세요.</div>';if(!ST)return;
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
  try{reconcile()}catch(e){console.log('sync',e)}
  draw();if(manual)$('#upd').style.opacity=.4,setTimeout(()=>$('#upd').style.opacity=1,300)}
-let LG=null,QQ=null,MY=null,BR=null,US=null,LU=null,MK=null,FC=null,CP=null;
+let LG=null,QQ=null,MY=null,BR=null,US=null,LU=null,MK=null,FC=null,CP=null,PM=null;
 function ruleTxt(s){if(!s)return '';const tr=s.trail,ts=s.tstop;return `손절 −${s.stop_pct}%`+(s.target_pct?` · 목표 +${s.target_pct}%`:'')+(tr?` · +${tr[0]}% 후 고점 −${tr[1]}% 추적`:'')+(ts?` · ${ts[0]}일 +${ts[1]}% 시간정리`:'')}
 const usd=v=>'$'+(+v).toLocaleString(undefined,{maximumFractionDigits:2});
 function ctxTags(c){if(!c)return [];const T=[];if(c.ind_rank)T.push([c.ind_rank<=2?'ok':'',c.ind_rank<=2?'업종 대장주':`업종 ${c.ind_rank}위/${c.ind_n}`]);
@@ -462,6 +463,13 @@ function setLuChoice(d,code,st){const h=luChoices().find(x=>x.date===d&&x.code==
  else sendOp({act:'unmiss',code,date:d});
  if(st!=='none'){const R=ls('lurej2',[]);R.push(k);lsSet('lurej2',R.slice(-60))}
  closeSheet();draw();toast2(`${h.name}: ${LUST[st][0]}(으)로 바꿨어요`)}
+function drawPM(){const el=$('#pmlab');if(!el)return;if(!PM||!PM.days){el.innerHTML='';return}const D=PM.days[0],S=PM.stats||{},a=S.all||{},h=S.newhi||{},t3=S.top3||{};
+ const sl=(x,l)=>x.n?`${l} ${x.n}회 · 승률 ${x.win}% · 평균 ${sg(x.avg)}`:`${l} 채점 전`;
+ el.innerHTML=`<h2 style="margin-top:4px">🧪 오후 2시 실험 <small>기록만 해요 · 사지 마세요</small></h2><div class="card">
+ <div class="mut" style="font-size:12.5px;line-height:1.6">매일 14:00에 +10~28% 오른 종목(거래대금 30억↑·악재 없음)을 기록하고, 그 가격에 샀다면 단타 규칙(다음날 시초가 플러스면 전량 · −7% · +15% · 종가)으로 어땠는지 다음 날 채점해요.</div>
+ <div class="kv" style="margin-top:8px"><div><span>전체</span><b style="font-size:13px">${sl(a,'')}</b></div><div><span>신고가만</span><b style="font-size:13px">${sl(h,'')}</b></div><div><span>하루 상위 3</span><b style="font-size:13px">${sl(t3,'')}</b></div></div>
+ ${D?`<div class="gcat" style="margin-top:10px">${+D.date.slice(4,6)}/${+D.date.slice(6)} ${D.t} 기록 ${D.list.length}종목</div>${D.list.slice(0,5).map(r=>`<div class="li"><span>${r.name}${r.newhi?' <span class="tag ok">신고가</span>':''}</span><span class="mut" style="font-size:12.5px">14시 +${r.chg}% · ${num(r.price)}원${r.rule!=null?` → <b class="${r.rule>0?'up':'dn'}">${sg(r.rule)}</b>`:''}</span></div>`).join('')}`:''}
+ <p class="mut" style="font-size:12px;margin:8px 0 0">최근 5거래일 분봉 검증: 103회 승률 71% · 평균 +1.3% (신고가만 17회 88% · +3.2%). 6년 장기 근거는 아직 약해서, 20거래일 이상 쌓여 평균 +1% 이상이면 실제 추천으로 바꿀지 판단해요.</p></div>`}
 function luTick(v){const t=v<2000?1:v<5000?5:v<20000?10:v<50000?50:v<200000?100:v<500000?500:1000;return Math.floor(v/t)*t}
 function openLUHoldEdit(code){const P=luPicks().find(x=>x.code===code)||(!code&&luPicks()[0]),h=luholds().find(x=>x.code===code)||{};const nm=h.name||(P&&P.name);if(!nm)return;
  const c=h.code||(P&&P.code),pr=h.price||(P&&P.price)||0,q=h.qty!=null?h.qty:Math.floor(PER('lu')/(pr||1));
@@ -813,7 +821,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261218210955';
+const VERSION='20261222135857';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -1037,7 +1045,7 @@ function openRep(code,src){const d=repFor(code,src);if(!d)return;const isQ=!!d.s
 function closeRep(){$('#rep').classList.remove('on')}
 window.addEventListener('popstate',()=>closeRep());
 function draw(){_MC={};window._lastDraw=Date.now();try{if(SYNCED)reconcile()}catch(e){console.log('sync',e)}_MC={};
- const F=[ST&&drawHome,ST&&drawPicks,drawLong,drawQ,drawQchg,drawBanner,drawBrief,drawCore,drawLU,drawLuChoice,drawMK,drawRecAna,drawMine,drawQHold,drawGloss,ST&&drawGoal,drawTrack,drawMyTrades,drawMore,onboard];
+ const F=[ST&&drawHome,ST&&drawPicks,drawLong,drawQ,drawQchg,drawBanner,drawBrief,drawCore,drawLU,drawLuChoice,drawPM,drawMK,drawRecAna,drawMine,drawQHold,drawGloss,ST&&drawGoal,drawTrack,drawMyTrades,drawMore,onboard];
  for(const f of F){if(!f)continue;try{f()}catch(e){console.log('draw:'+f.name,e)}}}
 function drawBanner(){let h='';if(ST){const now=new Date(Date.now()+9*3600e3),hm=now.getUTCHours()*100+now.getUTCMinutes(),wd=now.getUTCDay();
  if(ST.updated&&wd>=1&&wd<=5&&hm>=1010&&hm<=1540){const last=new Date(ST.updated.replace(' ','T')+':00+09:00');if(Date.now()-last>70*60e3)h+=`<div class="banner red">⚠️ 감시가 ${Math.round((Date.now()-last)/60e3)}분째 갱신되지 않았어요. 잠시 후 다시 확인하세요.</div>`}

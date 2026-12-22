@@ -2778,6 +2778,11 @@ def _run_mode(mode):
                 corp.corp_run()       # 추천·보유 종목 기업정보·뉴스 (30분마다)
             except Exception as e:
                 print("[기업정보 오류]", e)
+            try:
+                import pmlog
+                pmlog.run()       # 🧪 14:00 급등주 실험 기록 · 장 마감 뒤 채점
+            except Exception as e:
+                print("[2시 실험 오류]", e)
             if hm >= 1540:
                 try:
                     import minlog
@@ -2786,6 +2791,9 @@ def _run_mode(mode):
                     print("[분봉 기록 오류]", e)
             if hm <= 1200:      # 아침 브리핑이 아직이면 (예약 지연 대비)
                 inbox_run()
+    elif mode == "pm":
+        import pmlog
+        pmlog.run()
     elif mode == "corp":
         import corp
         corp.corp_run(force=True)
