@@ -297,7 +297,7 @@ def part_easy():
             continue
         cs = r[0]
         c = [x["c"] for x in cs]
-        for i in range(210, len(cs) - 1):
+        for i in range(251, len(cs) - 1):
             x, p, n = cs[i], cs[i - 1], cs[i + 1]
             if n["d"] >= today or p["c"] <= 0:
                 continue
