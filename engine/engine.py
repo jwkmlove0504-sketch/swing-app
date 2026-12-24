@@ -2166,6 +2166,8 @@ def process_inbox(M):
                 if not any(x["code"] == a.get("code") and x["date"] == a.get("date") for x in ms):
                     ms.append({"code": a.get("code"), "name": a.get("name"), "price": a.get("price"), "date": a.get("date")})
                 M["misses"] = ms[-300:]
+            elif act == "ping":
+                M["last_ping"] = {"t": now_kst().strftime("%Y-%m-%d %H:%M"), "ua": a.get("ua")}
             elif act == "unmiss":
                 M["misses"] = [x for x in M.get("misses", []) if not (x["code"] == a.get("code") and x["date"] == a.get("date"))]
             elif act == "setting":

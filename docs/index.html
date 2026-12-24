@@ -536,7 +536,10 @@ function doRestore(){const v=($('#bk_i').value||'').trim();if(!v.startsWith('DDA
 const SK={swing:'swing',lu:'lu',long:'quality'},LK={swing:'swing',lu:'lu',quality:'long'};
 const d8=x=>String(x||'').replace(/-/g,'').slice(0,8);
 function ops(){return ls('ops',[])}
-function sendOp(o){o.id=o.id||uid();o.t=new Date().toISOString();o.rs=Date.now();const L=ops();L.push(o);lsSet('ops',L.slice(-300));try{fetch(INBOX,{method:'POST',body:JSON.stringify(o)}).catch(()=>{})}catch(e){}return o.id}
+function postOp(o){try{fetch(INBOX,{method:'POST',body:JSON.stringify(o)}).then(r=>{lsSet('opstat',{t:Date.now(),ok:r.ok,st:r.status})}).catch(e=>{lsSet('opstat',{t:Date.now(),ok:false,st:String(e&&e.message||e).slice(0,60)})})}catch(e){lsSet('opstat',{t:Date.now(),ok:false,st:'오류'})}}
+function sendOp(o){o.id=o.id||uid();o.t=new Date().toISOString();o.rs=Date.now();const L=ops();L.push(o);lsSet('ops',L.slice(-300));postOp(o);return o.id}
+// 서버 연결 점검: 하루 한 번 확인 신호 (서버는 처리만 기록)
+(function pingDaily(){try{const k='ping'+new Date(Date.now()+9*3600e3).toISOString().slice(0,10);if(localStorage.getItem(k))return;localStorage.setItem(k,'1');setTimeout(()=>postOp({act:'ping',id:uid(),t:new Date().toISOString(),ua:navigator.userAgent.slice(0,60)}),3000)}catch(e){}})();
 function srvView(){if(_MC.sv!==undefined)return _MC.sv;return _MC.sv=_srvView()}
 function _srvView(){if(!MY||!MY.positions)return null;const seen=new Set(MY.seen||[]);let P=MY.positions.filter(p=>SK[LK[p.kind]]).map(p=>({...p}));
  ops().filter(o=>!seen.has(o.id)).forEach(o=>{if(o.act==='buy'){if(!P.some(x=>x.id===o.id))P.push({id:o.id,code:o.code,name:o.name,kind:o.kind,price:o.price,qty:o.qty,date:o.date,pending:1})}
@@ -558,7 +561,7 @@ function reconcile(){if(!srvView()||!MY.seen)return;
   if(fix)_MC={}}catch(e){console.log('fix0',e)}
  const V=srvView();const L=localAll(),seen=new Set(MY.seen||[]),gone=[];let ch=false;
  // 1) 서버에 오래 반영 안 된 기록 다시 보내기 (같은 기록은 서버가 한 번만 처리)
- const O=ops().filter(o=>!seen.has(o.id)&&Date.now()-Date.parse(o.t)<30*864e5);O.forEach(o=>{if(Date.now()-(o.rs||0)>70*60e3){o.rs=Date.now();try{fetch(INBOX,{method:'POST',body:JSON.stringify(o)}).catch(()=>{})}catch(e){}}});lsSet('ops',O);
+ const O=ops().filter(o=>!seen.has(o.id)&&Date.now()-Date.parse(o.t)<30*864e5);O.forEach(o=>{if(Date.now()-(o.rs||0)>70*60e3){o.rs=Date.now();postOp(o)}});lsSet('ops',O);
  // 2) 이 폰 기록 → 서버
  L.forEach(l=>{const v=V.find(x=>x.kind===SK[l.kind]&&x.code===l.code);
   if(l.sold){if(v&&d8(l.sold.date)>=d8(v.date))sendOp({act:'sell',pid:v.id,price:l.sold.price,qty:v.qty,date:d8(l.sold.date),fee:feeRate()*100});return}
@@ -596,7 +599,7 @@ function delTrade(i){const b=$('#tdel');if(b&&!b.dataset.ok){b.dataset.ok=1;b.te
 function srvAll(kind,code){const V=srvView();return V?V.filter(x=>x.kind===SK[kind]&&x.code===code):[]}
 function opSell(kind,code,price,qty,date){let left=qty;srvAll(kind,code).forEach(v=>{if(left<=0)return;const q=Math.min(left,v.qty);left-=q;sendOp({act:'sell',pid:v.id,price,qty:q,date,fee:feeRate()*100})})}
 function opDel(kind,code){srvAll(kind,code).forEach(v=>sendOp({act:'del',target:v.id}))}
-function syncState(){if(!MY)return '서버 연결 대기';const n=ops().filter(o=>!(MY.seen||[]).includes(o.id)).length;return n?`서버 반영 대기 ${n}건 · 10분~1시간 안에 반영`:`서버와 맞춰짐 · ${MY.updated||''}`}
+function syncState(){if(!MY)return '서버 연결 대기';const S=ls('opstat',null);if(S&&!S.ok)return `⚠ 서버로 보내기 실패 (${S.st}) · 인터넷 연결을 확인하고 새로고침해 주세요`;const n=ops().filter(o=>!(MY.seen||[]).includes(o.id)).length;return n?`서버 반영 대기 ${n}건 · 10분~1시간 안에 반영`:`서버와 맞춰짐 · ${MY.updated||''}`}
 
 let _MC={};
 function myHoldings(){if(_MC.mh)return _MC.mh;return _MC.mh=_myHoldings()}
@@ -829,7 +832,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261224124955';
+const VERSION='20261224125930';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
