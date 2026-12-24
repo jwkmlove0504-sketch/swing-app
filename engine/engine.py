@@ -2724,6 +2724,17 @@ def _run_mode(mode):
     elif mode == "us":
         import us
         us.us_run(force=True)
+    elif mode == "diag_inbox":
+        topic = cfg().get("inbox_topic")
+        try:
+            txt = http_get(f"https://ntfy.sh/{topic}/json?poll=1&since=all")
+            L = [l for l in txt.splitlines() if l.strip()]
+            print("[수신함] 메시지", len(L))
+            for l in L[-15:]:
+                ev = json.loads(l); m = ev.get("message", "")
+                print("  ", datetime.fromtimestamp(ev.get("time", 0), KST).strftime("%m-%d %H:%M"), m[:160])
+        except Exception as e:
+            print("[수신함 오류]", e)
     elif mode == "diag_code":
         c = os.environ.get("DIAG_CODE", "259960")
         for u in [f"https://m.stock.naver.com/api/stock/{c}/basic", f"https://polling.finance.naver.com/api/realtime/domestic/stock/{c}"]:
