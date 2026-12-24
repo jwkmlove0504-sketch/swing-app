@@ -548,9 +548,17 @@ function localAll(){const L=[];Object.entries(hold()).forEach(([c,h])=>{if(h.pri
  luholds().forEach(h=>L.push({kind:'lu',code:h.code,name:h.name,price:+h.price,qty:+h.qty||0,date:d8(h.date)}));
  Object.entries(qhold()).forEach(([c,h])=>L.push({kind:'long',code:c,name:h.name||(qFind(c)||{}).name||c,price:+h.price,qty:+h.qty||0,date:d8(h.date)}));return L}
 let SYNCED=false;
-function reconcile(){const V=srvView();if(!V||!MY.seen)return;const L=localAll(),seen=new Set(MY.seen||[]),gone=[];let ch=false;
+// 이 폰 판매 기록에 있는 종목인가 (이름·종류, 판 날짜 ≥ 산 날짜, 수량 같음)
+function soldLocal(k,code,name,date,qty){return ls('mytrades',[]).find(t=>(t.kind===k||!t.kind)&&(t.code===code||t.name===name)&&d8(t.out||'')>=d8(date||'')&&(!qty||!t.qty||Math.abs(t.qty-qty)<1e-6))}
+function reconcile(){if(!srvView()||!MY.seen)return;
+ // 0) 2026-12-24: 이 폰에서 이미 판매 기록한 종목이 서버에서 되살아난 경우 → 이 폰 보유에서 지우고 서버에 판매 다시 보냄
+ try{let fix=false;luholds().forEach(h=>{const t=soldLocal('lu',h.code,h.name,h.date,h.qty);if(t){lsSet('luhold',luholds().filter(x=>x.code!==h.code));fix=true}});
+  const H=hold();Object.entries(H).forEach(([c,h])=>{if(h.sold)return;const t=soldLocal('swing',c,h.name,h.date,h.qty);if(t){h.sold={price:t.sell,date:d8(t.out)};fix=true}});if(fix)lsSet('hold',H);
+  srvView().forEach(v=>{const k=LK[v.kind],t=soldLocal(k,v.code,v.name,v.date,v.qty);if(t&&!ops().some(o=>o.act==='sell'&&o.pid===v.id&&Date.now()-Date.parse(o.t)<30*864e5))sendOp({act:'sell',pid:v.id,price:t.sell,qty:v.qty,date:d8(t.out),fee:feeRate()*100})});
+  if(fix)_MC={}}catch(e){console.log('fix0',e)}
+ const V=srvView();const L=localAll(),seen=new Set(MY.seen||[]),gone=[];let ch=false;
  // 1) 서버에 오래 반영 안 된 기록 다시 보내기 (같은 기록은 서버가 한 번만 처리)
- const O=ops().filter(o=>!seen.has(o.id)&&Date.now()-Date.parse(o.t)<7*864e5);O.forEach(o=>{if(Date.now()-(o.rs||0)>70*60e3){o.rs=Date.now();try{fetch(INBOX,{method:'POST',body:JSON.stringify(o)}).catch(()=>{})}catch(e){}}});lsSet('ops',O);
+ const O=ops().filter(o=>!seen.has(o.id)&&Date.now()-Date.parse(o.t)<30*864e5);O.forEach(o=>{if(Date.now()-(o.rs||0)>70*60e3){o.rs=Date.now();try{fetch(INBOX,{method:'POST',body:JSON.stringify(o)}).catch(()=>{})}catch(e){}}});lsSet('ops',O);
  // 2) 이 폰 기록 → 서버
  L.forEach(l=>{const v=V.find(x=>x.kind===SK[l.kind]&&x.code===l.code);
   if(l.sold){if(v&&d8(l.sold.date)>=d8(v.date))sendOp({act:'sell',pid:v.id,price:l.sold.price,qty:v.qty,date:d8(l.sold.date),fee:feeRate()*100});return}
@@ -563,7 +571,7 @@ function reconcile(){const V=srvView();if(!V||!MY.seen)return;const L=localAll()
  L.forEach(l=>{if(l.sold||!l.qty)return;const S=V.filter(x=>x.kind===SK[l.kind]&&x.code===l.code).sort((a,b)=>d8(b.date).localeCompare(d8(a.date)));let tot=S.reduce((a,x)=>a+x.qty,0);
   for(const x of S){if(S.length<2||tot-x.qty<l.qty-1e-6)break;tot-=x.qty;sendOp({act:'del',target:x.id});S.splice(S.indexOf(x),1)}});
  // 3) 서버에만 있는 보유 → 이 폰으로 복원 (다른 폰·예전 기록)
- srvView().forEach(v=>{const k=LK[v.kind];if(L.some(l=>l.kind===k&&l.code===v.code))return;const dt=d8(v.date);ch=true;
+ srvView().forEach(v=>{const k=LK[v.kind];if(L.some(l=>l.kind===k&&l.code===v.code))return;if(soldLocal(k,v.code,v.name,v.date,v.qty))return;const dt=d8(v.date);ch=true;
   if(k==='swing')setHold(v.code,{price:v.price,qty:v.qty,name:v.name,date:dt});
   else if(k==='lu')lsSet('luhold',[...luholds(),{code:v.code,name:v.name,price:v.price,qty:v.qty,date:dt,stop:luTick(v.price*(1-LU_STOP/100)),half:luTick(v.price*1.15)}]);
   else{const Q=qhold();Q[v.code]={price:v.price,qty:v.qty,date:dt,name:v.name};lsSet('qhold',Q)}});
@@ -821,7 +829,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261222135857';
+const VERSION='20261224124955';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
