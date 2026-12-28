@@ -2736,6 +2736,17 @@ def _run_mode(mode):
                 print("  응답 헤더 CORS:", r.headers.get("Access-Control-Allow-Origin"))
         except Exception as e:
             print("[수신함] 서버에서 보내기 실패:", e, getattr(e, "read", lambda: b"")()[:300])
+        for hd in ({}, {"User-Agent": "curl/8.5.0"}, {"User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile"}):
+            try:
+                req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=b'{"act":"ping","id":"srvtest2","ua":"server"}', method="POST", headers=hd)
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    print("[수신함] 보내기", hd, r.status)
+            except Exception as e:
+                print("[수신함] 보내기 실패", hd, e, getattr(e, "read", lambda: b"")()[:200])
+        try:
+            print("[수신함] 받기(푸시 주제)", http_get(f"https://ntfy.sh/{cfg().get('ntfy_topic')}/json?poll=1&since=12h").count("\n"), "개")
+        except Exception as e:
+            print("[수신함] 받기 실패", e)
         try:
             txt = http_get(f"https://ntfy.sh/{topic}/json?poll=1&since=all")
             L = [l for l in txt.splitlines() if l.strip()]
