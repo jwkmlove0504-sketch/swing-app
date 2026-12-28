@@ -1683,6 +1683,10 @@ def q_fetch(code, name, mkt, asof=None):
     lo = min(ind.l[max(0, i - 251):i + 1])
     d.update(ma200=round(ma200), above200=ind.c[i] > ma200, hi52=hi, lo52=lo,
              dd=round((ind.c[i] / hi - 1) * 100, 1), r12=round((ind.c[i] / ind.c[max(0, i - 250)] - 1) * 100, 1))
+    # 2026-12-29: 매달 적립용 (검증과 같은 기준: 종가 고점, 12개월−1개월 상승률)
+    d["m1"] = round((ind.c[i] / ind.c[max(0, i - 21)] - 1) * 100, 1)
+    d["m121"] = round(d["r12"] - d["m1"], 1)
+    d["dd_c"] = round((ind.c[i] / max(ind.c[max(0, i - 249):i + 1]) - 1) * 100, 1)
     d["weekly"] = [round(ind.c[j]) for j in range(max(0, i - 255), i + 1, 5)]
     d["wdates"] = [ind.d[j] for j in range(max(0, i - 255), i + 1, 5)]
     return d
@@ -1913,6 +1917,74 @@ def quality_run():
         print("[우량주 매도 점검 오류]", e)
     jsave(path, res)
     print("[우량주] TOP10:", [(d["name"], d["total"]) for d in picks], "편입", added, "제외", out)
+    try:
+        dca_build(data)
+    except Exception as e:
+        print("[적립 오류]", e)
+
+
+def dca_build(data):
+    """2026-12-29 매달 적립: '상승 추세 속 눌림' 순위 + 이번 달 고정 종목 → docs/data/dca.json
+    조건: 200일선 위 · 1년 종가 고점 −10~−25% · 3년 흑자 · 부채 150%↓ · 6개월 악재 공시 없음 → 12개월−1개월 상승률 순"""
+    path = os.path.join(DOCS_DATA, "dca.json")
+    old = jload(path, {})
+    today = now_kst().strftime("%Y%m%d")
+    ym = today[:6]
+    cands = [d for d in data if d.get("above200") and d.get("dd_c") is not None and -25 <= d["dd_c"] <= -10 and q_passes(d)]
+    cands.sort(key=lambda d: -(d.get("m121") if d.get("m121") is not None else -999))
+    rank = []
+    for d in cands:
+        if len(rank) >= 10:
+            break
+        try:
+            bad = bad_disc(get_disc(d["code"]), today, 180)
+        except Exception:
+            bad = []
+        if bad:
+            continue
+        rank.append({"code": d["code"], "name": d["name"], "price": d["price"], "dd": d["dd_c"], "r12": d["r12"],
+                     "m121": d["m121"], "market": d.get("market")})
+    months = old.get("months", {})
+    if ym not in months and ym >= "202701" and len(rank) >= 5:   # 실제 적립은 2027년 1월부터
+        months[ym] = {"d": today, "picks": rank}
+        push(f"📅 {int(ym[4:])}월 적립 종목",
+             "오늘 10시 이후 매수 · 월 80만 원 이상이면 위 5종목, 미만이면 위 3종목\n" +
+             "\n".join(f"{k}. {r['name']} {won(r['price'])}" for k, r in enumerate(rank[:5], 1)), 4, ["calendar"])
+    months = dict(sorted(months.items())[-36:])
+    # 산 적이 있을 수 있는 종목(지난 적립 종목 전부): 회사 문제 점검
+    seen = {r["code"]: r["name"] for m in months.values() for r in m["picks"]}
+    dall = {d["code"]: d for d in data}
+    flags = {}
+    for c, nm in seen.items():
+        why = []
+        d = dall.get(c)
+        if d:
+            if any(v is not None and v <= 0 for v in (d["op"][-1:] + d["ni"][-1:])):
+                why.append("최근 연간 적자")
+        try:
+            bad = bad_disc(get_disc(c), today, 180)
+            if bad:
+                why.append("악재 공시: " + bad[0][:30])
+        except Exception:
+            pass
+        if why:
+            flags[c] = " · ".join(why)
+    px = {d["code"]: d["price"] for d in data}
+    for c in seen:
+        if c not in px:
+            try:
+                px[c] = get_candles(c, 5)[-1]["c"]
+            except Exception:
+                pass
+    try:
+        kc = get_candles("069500", 800)
+        kodex = {"d": [x["d"] for x in kc], "c": [x["c"] for x in kc]}
+    except Exception:
+        kodex = old.get("kodex")
+    res = {"updated": now_kst().strftime("%Y-%m-%d %H:%M"), "rank": rank, "months": months, "flags": flags,
+           "px": px, "nm": {**{d["code"]: d["name"] for d in data}, **seen}, "kodex": kodex, "cands": len(cands)}
+    jsave(path, res)
+    print("[적립] 후보", len(cands), "· 순위", [r["name"] for r in rank], "· 점검 표시", flags)
 
 
 def q_sig(d, qrows):
