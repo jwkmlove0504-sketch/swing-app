@@ -116,6 +116,56 @@ def main():
         val = sum(q * (px(c, end_d) or P[c]["c"][-1]) for c, q in hold.items())
         return val, paid
 
+    if os.environ.get("DCA_ALT"):   # 2026-12-29: 연구 근거 기반 대안 비교 (팔지 않음, 매달 50만)
+        alts = {
+            "기준 KODEX 200": lambda d: ["069500"],
+            "현재 규칙: 눌림 3종목": lambda d: pick("상승 추세 속 눌림 (200일선 위 · 고점 −10~−25%)", d),
+            "현재 규칙: 눌림 5종목": lambda d: pick("상승 추세 속 눌림 (200일선 위 · 고점 −10~−25%)", d, 5),
+            "52주 고가 근접 3종목 (George-Hwang)": None,
+            "52주 고가 근접 + 200일선 3종목": None,
+            "모멘텀 12-1 + 200일선 3종목": lambda d: pick("모멘텀 + 200일선 위 + 최근 한 달 과열 제외", d),
+            "코어-위성: KODEX200 절반 + 눌림 3종목 절반": "cs",
+        }
+        def near_hi(d, need200):
+            F_ = {c: feat(c, d) for c in P if c != "069500"}
+            F_ = {c: f for c, f in F_.items() if f and (f["a200"] or not need200)}
+            return sorted(F_, key=lambda c: -F_[c]["dd"])[:3]
+        alts["52주 고가 근접 3종목 (George-Hwang)"] = lambda d: near_hi(d, False)
+        alts["52주 고가 근접 + 200일선 3종목"] = lambda d: near_hi(d, True)
+        mends = [max(x for x in days if x[:6] == f[:6]) for f in firsts]
+        def sim(name, ms):
+            hold, paid, pk, mdd = {}, 0.0, 0.0, 0.0
+            for d, me in zip(ms, [max(x for x in days if x[:6] == m[:6]) for m in ms]):
+                if alts[name] == "cs":
+                    legs = [(["069500"], 25.0), ([c for c in pick("상승 추세 속 눌림 (200일선 위 · 고점 −10~−25%)", d) if px(c, d)], 25.0)]
+                else:
+                    legs = [([c for c in alts[name](d) if px(c, d)], 50.0)]
+                for cs, amt in legs:
+                    if not cs:
+                        cs = ["069500"]
+                    for c in cs:
+                        hold[c] = hold.get(c, 0) + amt / len(cs) * (1 - COST) / px(c, d)
+                paid += 50
+                val = sum(q * (px(c, me) or 0) for c, q in hold.items())
+                r = val / paid
+                pk = max(pk, r); mdd = min(mdd, r / pk - 1)
+            return val, paid, mdd
+        for name in alts:
+            v, p_, mdd = sim(name, firsts)
+            w3 = []
+            for y0 in range(int(Y0), 2024):
+                ms = [d for d in firsts if str(y0) <= d[:4] <= str(y0 + 2)]
+                a, b, _ = sim(name, ms); w3.append(a / b - 1)
+            w5 = []
+            for y0 in range(int(Y0), 2022):
+                ms = [d for d in firsts if str(y0) <= d[:4] <= str(y0 + 4)]
+                a, b, _ = sim(name, ms); w5.append(a / b - 1)
+            w3s, w5s = sorted(w3), sorted(w5)
+            print(f"[ALT] {name}: 전체 {firsts[0][:6]}~ 원금 대비 {(v / p_ - 1) * 100:+.0f}% · 최대 하락 {mdd * 100:.0f}% | "
+                  f"3년 {len(w3)}번 손실 {sum(1 for x in w3 if x < 0)} 가운데 {w3s[len(w3s) // 2] * 100:+.0f}% 최악 {w3s[0] * 100:+.0f}% | "
+                  f"5년 {len(w5)}번 손실 {sum(1 for x in w5 if x < 0)} 가운데 {w5s[len(w5s) // 2] * 100:+.0f}% 최악 {w5s[0] * 100:+.0f}%")
+        return
+
     years = [str(y) for y in range(int(Y0), 2026)]
     print("[D] 1년 적립(1~12월 매달 50만 = 600만) 연말 평가금액 (만 원) · 5년 연속 적립(2021.1~2025.12, 3,000만)")
     for name, sel in S.items():
