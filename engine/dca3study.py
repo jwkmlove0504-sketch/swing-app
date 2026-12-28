@@ -125,6 +125,75 @@ def main():
         v5, p5 = run(sel, ms5, max(d for d in days if d[:4] == "2025"))
         msl = [d for d in firsts if d >= "20251201"]
         print(f"[D] {name}\n[D]   해마다 600만→ {dict(zip(years, out))} · 손실 해 {sum(1 for x in out if x < 600)} · 평균 {sum(out) / len(out):.0f} | 5년 3,000만→ {v5:.0f}")
+    # ===== 매도 규칙 비교: '상승 추세 속 눌림' 매달 3종목, 2021.1~지금 매달 50만, 판 돈은 다음 달 적립에 보탬 =====
+    sel = lambda d: pick("상승 추세 속 눌림 (200일선 위 · 고점 −10~−25%)", d)
+    ma200 = lambda c, i: sum(P[c]["c"][i - 199:i + 1]) / 200 if i >= 199 else None
+
+    def run_sell(rule):
+        lots, cash, paid, trades, wins = [], 0.0, 0.0, 0, 0
+        ye, mdd, pk = {}, 0.0, 0.0
+        allm = [d for d in firsts]
+        for k, d in enumerate(allm):
+            # 1) 매도 점검 (매달 첫 거래일, 전날 종가 기준)
+            keep = []
+            for L in lots:
+                c = L["c"]; i = idx[c].get(d)
+                if i is None:
+                    keep.append(L); continue
+                cur = P[c]["c"][i - 1]; L["pk"] = max(L["pk"], cur)
+                r = cur / L["px"] - 1
+                ma = ma200(c, i - 1)
+                sell = False
+                if rule == "A 팔지 않음": sell = False
+                elif rule == "B +30% 익절": sell = r >= 0.30
+                elif rule == "C −20% 손절": sell = r <= -0.20
+                elif rule == "D +30% 익절 · −20% 손절": sell = r >= 0.30 or r <= -0.20
+                elif rule == "E 200일선 아래로 내려가면 매도": sell = ma is not None and cur < ma
+                elif rule == "F 산 뒤 최고가보다 −20%면 매도": sell = cur <= L["pk"] * 0.80
+                elif rule == "G 12개월 보유 후 매도": sell = k - L["k"] >= 12
+                elif rule == "H −25% 이면서 200일선 아래 (장기 원칙)": sell = r <= -0.25 and ma is not None and cur < ma
+                elif rule == "I +50% 절반 익절 · −25%+200일선 아래 전량": 
+                    if r >= 0.50 and not L.get("half"):
+                        cash += L["q"] / 2 * P[c]["o"][i] if "o" in P[c] else L["q"] / 2 * P[c]["c"][i]
+                        L["q"] /= 2; L["half"] = 1; trades += 1; wins += 1
+                    sell = r <= -0.25 and ma is not None and cur < ma
+                if sell:
+                    sp = P[c]["c"][i]
+                    cash += L["q"] * sp * (1 - 0.0023); trades += 1; wins += sp > L["px"]
+                else:
+                    keep.append(L)
+            lots = keep
+            # 2) 매수
+            budget = 50.0 + cash; cash = 0.0; paid += 50
+            cs = [c for c in sel(d) if px(c, d)]
+            if cs:
+                for c in cs:
+                    lots.append({"c": c, "q": budget / len(cs) * (1 - COST) / px(c, d), "px": px(c, d), "pk": px(c, d), "k": k})
+            else:
+                cash = budget
+            val = cash + sum(L["q"] * px(L["c"], d) for L in lots if px(L["c"], d))
+            pk = max(pk, val / paid); mdd = min(mdd, val / paid / pk - 1)
+            ye[d[:4]] = (val, paid)
+        endd = days[-1]
+        val = cash + sum(L["q"] * (px(L["c"], endd) or 0) for L in lots)
+        ye[endd[:4]] = (val, paid)
+        return ye, mdd, trades, wins, len(lots)
+    for rule in ("A 팔지 않음", "B +30% 익절", "C −20% 손절", "D +30% 익절 · −20% 손절", "E 200일선 아래로 내려가면 매도",
+                 "F 산 뒤 최고가보다 −20%면 매도", "G 12개월 보유 후 매도", "H −25% 이면서 200일선 아래 (장기 원칙)", "I +50% 절반 익절 · −25%+200일선 아래 전량"):
+        ye, mdd, tr, w, nl = run_sell(rule)
+        path = " · ".join(f"{y}말 {v:,.0f}/{p:,.0f}({(v / p - 1) * 100:+.0f}%)" for y, (v, p) in sorted(ye.items()))
+        print(f"[S] {rule}: 매도 {tr}회(이익 {w}) · 원금 대비 최대 하락 {mdd * 100:.1f}%\n[S]   {path}")
+    # 같은 기간 기준
+    for name, sl in (("기준 KODEX 200", lambda d: ["069500"]), ("기준 후보 전체 고르게", lambda d: [c for c in P if c != "069500" and px(c, d)])):
+        ye = {}
+        hold, paid = {}, 0.0
+        for d in firsts:
+            cs = [c for c in sl(d) if px(c, d)]
+            for c in cs: hold[c] = hold.get(c, 0) + 50 / len(cs) / px(c, d)
+            paid += 50
+            ye[d[:4]] = (sum(q * px(c, d) for c, q in hold.items() if px(c, d)), paid)
+        ye[days[-1][:4]] = (sum(q * (px(c, days[-1]) or 0) for c, q in hold.items()), paid)
+        print(f"[S] {name}\n[S]   " + " · ".join(f"{y}말 {v:,.0f}/{p:,.0f}({(v / p - 1) * 100:+.0f}%)" for y, (v, p) in sorted(ye.items())))
     # 2026 현재 추천(참고)
     dlast = firsts[-1]
     for r in rules[:5]:
