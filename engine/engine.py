@@ -2729,6 +2729,14 @@ def _run_mode(mode):
     elif mode == "diag_inbox":
         topic = cfg().get("inbox_topic")
         try:
+            req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=json.dumps({"act": "ping", "id": "srvtest", "ua": "server"}).encode(), method="POST",
+                                         headers={"User-Agent": "Mozilla/5.0", "Origin": "https://jwkmlove0504-sketch.github.io"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                print("[수신함] 서버에서 보내기 시험:", r.status, r.read()[:300].decode(errors="replace"))
+                print("  응답 헤더 CORS:", r.headers.get("Access-Control-Allow-Origin"))
+        except Exception as e:
+            print("[수신함] 서버에서 보내기 실패:", e, getattr(e, "read", lambda: b"")()[:300])
+        try:
             txt = http_get(f"https://ntfy.sh/{topic}/json?poll=1&since=all")
             L = [l for l in txt.splitlines() if l.strip()]
             print("[수신함] 메시지", len(L))
