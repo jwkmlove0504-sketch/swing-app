@@ -1,0 +1,135 @@
+"""매달 50만 원 · 국내 3종목 적립 — 종목 고르는 법 비교 (2026-12-29)
+후보: 현재 시가총액 상위 약 200종목(코스피 150 + 코스닥 50) — 지금 살아남은 큰 회사라 성적이 실제보다 좋게 나옴(모든 전략에 같게 작용)
+→ 전략끼리 '상대 비교'와 기준(같은 후보 전체 고르게, KODEX 200)과의 차이로 판단
+매달 첫 거래일: 그달 규칙으로 3종목을 골라 50만 원을 1/3씩 매수, 산 주식은 계속 보유(팔지 않음)
+1년 단위로 끊어서(2021~2025 시작) 각 해 12번 적립 후 연말 평가 + 5년 연속 적립
+"""
+import json
+from concurrent.futures import ThreadPoolExecutor
+import engine as E
+import factors as F
+
+COST = 0.0003   # 매수 수수료 (매도 없음)
+
+
+def main():
+    uni = []
+    for mkt, n in (("KOSPI", 150), ("KOSDAQ", 50)):
+        j = json.loads(E.http_get(f"https://m.stock.naver.com/api/stocks/marketValue/{mkt}?page=1&pageSize=100"))["stocks"]
+        if n > 100:
+            j += json.loads(E.http_get(f"https://m.stock.naver.com/api/stocks/marketValue/{mkt}?page=2&pageSize=100"))["stocks"]
+        for x in j[:n]:
+            nm = x["stockName"]
+            if E.excluded(nm) or "우" == nm[-1:] or "ETN" in nm.upper():
+                continue
+            uni.append((x["itemCode"], nm))
+    uni.append(("069500", "KODEX 200"))
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(lambda u: F.load(u[0]), uni))
+    P = {}
+    for (c, nm), r in zip(uni, res):
+        if r and len(r[0]) > 300:
+            P[c] = {"nm": nm, "d": [x["d"] for x in r[0]], "c": [x["c"] for x in r[0]]}
+    days = P["069500"]["d"]
+    idx = {c: {d: i for i, d in enumerate(v["d"])} for c, v in P.items()}
+    firsts = []
+    for i, d in enumerate(days):
+        if i == 0 or d[:6] != days[i - 1][:6]:
+            firsts.append(d)
+    firsts = [d for d in firsts if d >= "20210101"]
+    print("[D] 후보", len(P) - 1, "종목 · 첫 적립", firsts[0], "· 마지막", days[-1])
+
+    def px(c, d):
+        i = idx[c].get(d)
+        return P[c]["c"][i] if i is not None else None
+
+    def feat(c, d):
+        i = idx[c].get(d)
+        if i is None or i < 260:
+            return None
+        cs = P[c]["c"]
+        # 전날 종가 기준(그날 아침에 알 수 있는 정보만)
+        i -= 1
+        last = cs[i]
+        m12 = last / cs[i - 250] - 1
+        m1 = last / cs[i - 21] - 1
+        ma200 = sum(cs[i - 199:i + 1]) / 200
+        ma60 = sum(cs[i - 59:i + 1]) / 60
+        hi = max(cs[i - 249:i + 1])
+        rets = [cs[k] / cs[k - 1] - 1 for k in range(i - 119, i + 1)]
+        vol = (sum(r * r for r in rets) / len(rets)) ** 0.5
+        return {"m12": m12, "m121": m12 - m1, "m1": m1, "a200": last > ma200, "a60": last > ma60, "dd": last / hi - 1, "vol": vol}
+
+    def pick(rule, d):
+        F_ = {c: feat(c, d) for c in P if c != "069500"}
+        F_ = {c: f for c, f in F_.items() if f}
+        if rule == "모멘텀(12개월 상위 3)":
+            L = sorted(F_, key=lambda c: -F_[c]["m121"])
+        elif rule == "모멘텀 + 200일선 위 + 최근 한 달 과열 제외":
+            L = sorted([c for c in F_ if F_[c]["a200"] and F_[c]["m1"] < 0.15], key=lambda c: -F_[c]["m121"])
+        elif rule == "상승 추세 속 눌림 (200일선 위 · 고점 −10~−25%)":
+            L = sorted([c for c in F_ if F_[c]["a200"] and -0.25 <= F_[c]["dd"] <= -0.10], key=lambda c: -F_[c]["m121"])
+        elif rule == "저변동 (흔들림 적은 3종목 · 1년 수익 플러스)":
+            L = sorted([c for c in F_ if F_[c]["m12"] > 0], key=lambda c: F_[c]["vol"])
+        elif rule == "저변동 + 모멘텀 (흔들림 하위 절반 중 12개월 상위 3)":
+            half = sorted(F_, key=lambda c: F_[c]["vol"])[:len(F_) // 2]
+            L = sorted([c for c in half if F_[c]["a200"]], key=lambda c: -F_[c]["m121"])
+        elif rule == "역발상 (1년간 가장 많이 내린 3종목)":
+            L = sorted(F_, key=lambda c: F_[c]["m12"])
+        else:
+            return []
+        return L[:3]
+
+    def fixed_pick(rule):
+        """1년에 한 번(1월) 고르고 1년 내내 같은 3종목 적립"""
+        cache = {}
+        def f(d):
+            y = d[:4]
+            if y not in cache:
+                fd = next(x for x in firsts if x[:4] == y)
+                cache[y] = pick(rule, fd)
+            return cache[y]
+        return f
+
+    rules = ["모멘텀(12개월 상위 3)", "모멘텀 + 200일선 위 + 최근 한 달 과열 제외", "상승 추세 속 눌림 (200일선 위 · 고점 −10~−25%)",
+             "저변동 (흔들림 적은 3종목 · 1년 수익 플러스)", "저변동 + 모멘텀 (흔들림 하위 절반 중 12개월 상위 3)", "역발상 (1년간 가장 많이 내린 3종목)"]
+    S = {"기준① KODEX 200 적립": lambda d: ["069500"],
+         "기준② 같은 후보 200종목 전부 고르게": lambda d: [c for c in P if c != "069500" and px(c, d)]}
+    for r in rules:
+        S["매달 새로 고름: " + r] = (lambda rr: (lambda d: pick(rr, d)))(r)
+        S["1월에 고정: " + r] = fixed_pick(r)
+
+    def run(sel, months, end_d):
+        hold, paid = {}, 0.0
+        for d in months:
+            cs = [c for c in sel(d) if px(c, d)]
+            if not cs:
+                continue
+            amt = 50.0 / len(cs)
+            for c in cs:
+                hold[c] = hold.get(c, 0) + amt * (1 - COST) / px(c, d)
+            paid += 50
+        val = sum(q * (px(c, end_d) or P[c]["c"][-1]) for c, q in hold.items())
+        return val, paid
+
+    years = ["2021", "2022", "2023", "2024", "2025"]
+    print("[D] 1년 적립(1~12월 매달 50만 = 600만) 연말 평가금액 (만 원) · 5년 연속 적립(2021.1~2025.12, 3,000만)")
+    for name, sel in S.items():
+        out, tot = [], []
+        for y in years:
+            ms = [d for d in firsts if d[:4] == y]
+            end = max(d for d in days if d[:4] == y)
+            v, p = run(sel, ms, end)
+            out.append(round(v))
+        ms5 = [d for d in firsts if "2021" <= d[:4] <= "2025"]
+        v5, p5 = run(sel, ms5, max(d for d in days if d[:4] == "2025"))
+        msl = [d for d in firsts if d >= "20251201"]
+        print(f"[D] {name}\n[D]   해마다 600만→ {dict(zip(years, out))} · 손실 해 {sum(1 for x in out if x < 600)} · 평균 {sum(out) / len(out):.0f} | 5년 3,000만→ {v5:.0f}")
+    # 2026 현재 추천(참고)
+    dlast = firsts[-1]
+    for r in rules[:5]:
+        print("[D] 지금 고르면", r, [P[c]["nm"] for c in pick(r, dlast)])
+
+
+if __name__ == "__main__":
+    main()
