@@ -13,6 +13,10 @@ COST = 0.0003   # 매수 수수료 (매도 없음)
 
 
 def main():
+    import os
+    if os.environ.get("DCA_START"):
+        F.START = os.environ["DCA_START"] + "01010000"
+    Y0 = os.environ.get("DCA_Y0", "2021")
     uni = []
     for mkt, n in (("KOSPI", 150), ("KOSDAQ", 50)):
         j = json.loads(E.http_get(f"https://m.stock.naver.com/api/stocks/marketValue/{mkt}?page=1&pageSize=100"))["stocks"]
@@ -36,7 +40,7 @@ def main():
     for i, d in enumerate(days):
         if i == 0 or d[:6] != days[i - 1][:6]:
             firsts.append(d)
-    firsts = [d for d in firsts if d >= "20210101"]
+    firsts = [d for d in firsts if d >= Y0 + "0101"]
     print("[D] 후보", len(P) - 1, "종목 · 첫 적립", firsts[0], "· 마지막", days[-1])
 
     def px(c, d):
@@ -112,7 +116,7 @@ def main():
         val = sum(q * (px(c, end_d) or P[c]["c"][-1]) for c, q in hold.items())
         return val, paid
 
-    years = ["2021", "2022", "2023", "2024", "2025"]
+    years = [str(y) for y in range(int(Y0), 2026)]
     print("[D] 1년 적립(1~12월 매달 50만 = 600만) 연말 평가금액 (만 원) · 5년 연속 적립(2021.1~2025.12, 3,000만)")
     for name, sel in S.items():
         out, tot = [], []
@@ -121,7 +125,7 @@ def main():
             end = max(d for d in days if d[:4] == y)
             v, p = run(sel, ms, end)
             out.append(round(v))
-        ms5 = [d for d in firsts if "2021" <= d[:4] <= "2025"]
+        ms5 = [d for d in firsts if Y0 <= d[:4] <= "2025"]
         v5, p5 = run(sel, ms5, max(d for d in days if d[:4] == "2025"))
         msl = [d for d in firsts if d >= "20251201"]
         print(f"[D] {name}\n[D]   해마다 600만→ {dict(zip(years, out))} · 손실 해 {sum(1 for x in out if x < 600)} · 평균 {sum(out) / len(out):.0f} | 5년 3,000만→ {v5:.0f}")
@@ -135,6 +139,7 @@ def main():
         allm = [d for d in firsts]
         for k, d in enumerate(allm):
             # 1) 매도 점검 (매달 첫 거래일, 전날 종가 기준)
+            cur_pick = set(pick("상승 추세 속 눌림 (200일선 위 · 고점 −10~−25%)", d)[:10]) if rule.startswith("J") else set()
             keep = []
             for L in lots:
                 c = L["c"]; i = idx[c].get(d)
@@ -151,6 +156,8 @@ def main():
                 elif rule == "E 200일선 아래로 내려가면 매도": sell = ma is not None and cur < ma
                 elif rule == "F 산 뒤 최고가보다 −20%면 매도": sell = cur <= L["pk"] * 0.80
                 elif rule == "G 12개월 보유 후 매도": sell = k - L["k"] >= 12
+                elif rule == "J 12개월 지나도 이번 달 후보면 계속 보유, 아니면 매도": sell = k - L["k"] >= 12 and c not in cur_pick
+                elif rule == "K 12개월 후 매도 + 그 전에 +30%면 익절": sell = k - L["k"] >= 12 or r >= 0.30
                 elif rule == "H −25% 이면서 200일선 아래 (장기 원칙)": sell = r <= -0.25 and ma is not None and cur < ma
                 elif rule == "I +50% 절반 익절 · −25%+200일선 아래 전량": 
                     if r >= 0.50 and not L.get("half"):
@@ -179,7 +186,7 @@ def main():
         ye[endd[:4]] = (val, paid)
         return ye, mdd, trades, wins, len(lots)
     for rule in ("A 팔지 않음", "B +30% 익절", "C −20% 손절", "D +30% 익절 · −20% 손절", "E 200일선 아래로 내려가면 매도",
-                 "F 산 뒤 최고가보다 −20%면 매도", "G 12개월 보유 후 매도", "H −25% 이면서 200일선 아래 (장기 원칙)", "I +50% 절반 익절 · −25%+200일선 아래 전량"):
+                 "F 산 뒤 최고가보다 −20%면 매도", "G 12개월 보유 후 매도", "J 12개월 지나도 이번 달 후보면 계속 보유, 아니면 매도", "K 12개월 후 매도 + 그 전에 +30%면 익절", "H −25% 이면서 200일선 아래 (장기 원칙)"):
         ye, mdd, tr, w, nl = run_sell(rule)
         path = " · ".join(f"{y}말 {v:,.0f}/{p:,.0f}({(v / p - 1) * 100:+.0f}%)" for y, (v, p) in sorted(ye.items()))
         print(f"[S] {rule}: 매도 {tr}회(이익 {w}) · 원금 대비 최대 하락 {mdd * 100:.1f}%\n[S]   {path}")
@@ -194,6 +201,16 @@ def main():
             ye[d[:4]] = (sum(q * px(c, d) for c, q in hold.items() if px(c, d)), paid)
         ye[days[-1][:4]] = (sum(q * (px(c, days[-1]) or 0) for c, q in hold.items()), paid)
         print(f"[S] {name}\n[S]   " + " · ".join(f"{y}말 {v:,.0f}/{p:,.0f}({(v / p - 1) * 100:+.0f}%)" for y, (v, p) in sorted(ye.items())))
+    # 시작 시기별: 해마다 1월에 시작해 3년·5년 적립했을 때 (팔지 않음 기준, 연말 평가)
+    for span in (3, 5):
+        out = []
+        for y0 in range(int(Y0), 2027 - span):
+            ms = [d for d in firsts if str(y0) <= d[:4] <= str(y0 + span - 1)]
+            end = max(d for d in days if d[:4] == str(y0 + span - 1))
+            v, p = run(S["매달 새로 고름: 상승 추세 속 눌림 (200일선 위 · 고점 −10~−25%)"], ms, end)
+            vb, pb = run(S["기준① KODEX 200 적립"], ms, end)
+            out.append(f"{y0}~{y0 + span - 1}: {(v / p - 1) * 100:+.0f}% (KODEX200 {(vb / pb - 1) * 100:+.0f}%)")
+        print(f"[R] {span}년 적립 결과 — " + " · ".join(out))
     # 2026 현재 추천(참고)
     dlast = firsts[-1]
     for r in rules[:5]:
