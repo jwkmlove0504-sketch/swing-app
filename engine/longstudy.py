@@ -27,6 +27,13 @@ def monthly(sym):
 def main():
     D = {s: monthly(s) for s in SYM}
     fx = D["KRW=X"]
+    # 데이터 오류 보정: 앞뒤 달과 30% 넘게 어긋나는 값은 앞뒤 평균으로
+    for s_ in list(D):
+        ks = sorted(D[s_])
+        for j in range(1, len(ks) - 1):
+            a0, a1, a2 = D[s_][ks[j - 1]], D[s_][ks[j]], D[s_][ks[j + 1]]
+            if abs(a1 / a0 - 1) > 0.3 and abs(a1 / a2 - 1) > 0.3 and abs(a2 / a0 - 1) < 0.3:
+                print("보정", s_, ks[j], a1, "→", (a0 + a2) / 2); D[s_][ks[j]] = (a0 + a2) / 2
     months = sorted(set.intersection(*(set(D[s]) for s in ("SPY", "QQQ", "DVY", "IEF", "TLT", "SHY", "GLD", "KRW=X"))))
     months = [m for m in months if m >= "200401"][:-1]       # 이번 달(미완성) 제외
     print("기간", months[0], "~", months[-1], len(months), "개월")
