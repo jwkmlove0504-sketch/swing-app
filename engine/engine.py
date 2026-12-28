@@ -2093,32 +2093,43 @@ def process_inbox(M):
             M["realized"] = M.get("realized", 0) + new - t.get("pnl", 0)
             t["pnl"], t["net"] = new, 1
             t["ret"] = round(new / (t["buy"] * t["qty"]) * 100, 2)
+    msgs = []
+    cf = (cfg().get("inbox_url") or "").rstrip("/")
+    if cf:   # 2026-12-29: 내 Cloudflare 수신함 (ntfy는 12-16부터 앱 주소 차단)
+        try:
+            d = json.loads(http_get(cf + "/ops"))
+            msgs += [(o["k"], o["m"]) for o in d.get("ops", [])]
+            M["inbox_ok"] = now_kst().strftime("%Y-%m-%d %H:%M")
+        except Exception as e:
+            print("[수신함 오류 CF]", e)
     topic = cfg().get("inbox_topic")
-    if not topic:
-        return 0
+    if topic:
+        try:
+            for line in http_get(f"https://ntfy.sh/{topic}/json?poll=1&since=all").splitlines():
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                if ev.get("event") == "message":
+                    msgs.append((ev.get("id"), ev.get("message", "{}")))
+        except Exception as e:
+            print("[수신함 오류]", e)
+    return apply_ops(M, msgs)
+
+
+def apply_ops(M, msgs):
     # 2026-12-18: ntfy는 메시지를 12시간만 보관 → 마지막 id가 지워지면 since=id로는 새 메시지를 못 받음(12-16 이후 수신 멈춤).
     #             항상 보관 중인 전부를 받고, 이미 처리한 기록(seen)은 건너뜀
-    since = "all"
-    try:
-        txt = http_get(f"https://ntfy.sh/{topic}/json?poll=1&since={since}")
-    except Exception as e:
-        print("[수신함 오류]", e)
-        return 0
     n = 0
     seen = set(M.setdefault("seen", []))
-    for line in txt.splitlines():
+    for mid, body in msgs:
         try:
-            ev = json.loads(line)
+            a = json.loads(body)
         except ValueError:
             continue
-        if ev.get("event") != "message":
+        if not isinstance(a, dict):
             continue
-        M["last_id"] = ev.get("id")
-        try:
-            a = json.loads(ev.get("message", "{}"))
-        except ValueError:
-            continue
-        cid = str(a.get("id", ev.get("id")))
+        cid = str(a.get("id", mid))
         if cid in seen:
             continue
         seen.add(cid)
@@ -2175,7 +2186,7 @@ def process_inbox(M):
             n += 1
         except Exception as e:
             print("[수신함 처리 오류]", a, e)
-    M["seen"] = M["seen"][-300:]
+    M["seen"] = M["seen"][-3000:]
     return n
 
 
