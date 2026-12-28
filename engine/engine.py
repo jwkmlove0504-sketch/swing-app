@@ -2736,6 +2736,18 @@ def _run_mode(mode):
                 print("  응답 헤더 CORS:", r.headers.get("Access-Control-Allow-Origin"))
         except Exception as e:
             print("[수신함] 서버에서 보내기 실패:", e, getattr(e, "read", lambda: b"")()[:300])
+        import urllib.parse as _up
+        msg = _up.quote('{"act":"ping","id":"srvtest3","ua":"img-get"}')
+        for lab, url, hd in (("GET publish + Referer(github.io)", f"https://ntfy.sh/{topic}/publish?message={msg}", {"Referer": "https://jwkmlove0504-sketch.github.io/swing-app/", "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile"}),
+                             ("POST Origin example.com", f"https://ntfy.sh/{topic}", {"Origin": "https://example.com"}),
+                             ("POST Origin github.io (다른 주제)", f"https://ntfy.sh/swing-test-{int(time.time())}", {"Origin": "https://jwkmlove0504-sketch.github.io"})):
+            try:
+                req = urllib.request.Request(url, data=None if "GET" in lab else b'{"act":"ping","id":"t4"}', method="GET" if "GET" in lab else "POST", headers=hd)
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    print("[수신함] 시험", lab, r.status)
+            except Exception as e:
+                print("[수신함] 시험 실패", lab, e, getattr(e, "read", lambda: b"")()[:150])
+        time.sleep(3)
         for hd in ({}, {"User-Agent": "curl/8.5.0"}, {"User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile"}):
             try:
                 req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=b'{"act":"ping","id":"srvtest2","ua":"server"}', method="POST", headers=hd)
