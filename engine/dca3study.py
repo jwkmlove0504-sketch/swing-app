@@ -64,7 +64,7 @@ def main():
         vol = (sum(r * r for r in rets) / len(rets)) ** 0.5
         return {"m12": m12, "m121": m12 - m1, "m1": m1, "a200": last > ma200, "a60": last > ma60, "dd": last / hi - 1, "vol": vol}
 
-    def pick(rule, d):
+    def pick(rule, d, N=3):
         F_ = {c: feat(c, d) for c in P if c != "069500"}
         F_ = {c: f for c, f in F_.items() if f}
         if rule == "모멘텀(12개월 상위 3)":
@@ -82,7 +82,7 @@ def main():
             L = sorted(F_, key=lambda c: F_[c]["m12"])
         else:
             return []
-        return L[:3]
+        return L[:N]
 
     def fixed_pick(rule):
         """1년에 한 번(1월) 고르고 1년 내내 같은 3종목 적립"""
@@ -201,6 +201,48 @@ def main():
             ye[d[:4]] = (sum(q * px(c, d) for c, q in hold.items() if px(c, d)), paid)
         ye[days[-1][:4]] = (sum(q * (px(c, days[-1]) or 0) for c, q in hold.items()), paid)
         print(f"[S] {name}\n[S]   " + " · ".join(f"{y}말 {v:,.0f}/{p:,.0f}({(v / p - 1) * 100:+.0f}%)" for y, (v, p) in sorted(ye.items())))
+    # ===== 종목 수 비교 (매달 N종목, 매도 규칙 J: 12개월 지나 후보 상위 10 밖이면 매도) =====
+    RN = "상승 추세 속 눌림 (200일선 위 · 고점 −10~−25%)"
+    def run_n(N, sell_j=True):
+        lots, cash, paid, mdd, pk, ye, nh = [], 0.0, 0.0, 0.0, 0.0, {}, 0
+        for k, d in enumerate(firsts):
+            if sell_j:
+                cur = set(pick(RN, d, 10)); keep = []
+                for L in lots:
+                    i = idx[L["c"]].get(d)
+                    if i is not None and k - L["k"] >= 12 and L["c"] not in cur:
+                        cash += L["q"] * P[L["c"]]["c"][i] * (1 - 0.0023)
+                    else:
+                        keep.append(L)
+                lots = keep
+            budget = 50.0 + cash; cash = 0.0; paid += 50
+            cs = [c for c in pick(RN, d, N) if px(c, d)]
+            if cs:
+                for c in cs:
+                    lots.append({"c": c, "q": budget / len(cs) * (1 - COST) / px(c, d), "k": k})
+            else:
+                cash = budget
+            val = cash + sum(L["q"] * px(L["c"], d) for L in lots if px(L["c"], d))
+            pk = max(pk, val / paid); mdd = min(mdd, val / paid / pk - 1)
+            ye[d[:4]] = val / paid - 1
+            nh = max(nh, len({L["c"] for L in lots}))
+        val = cash + sum(L["q"] * (px(L["c"], days[-1]) or 0) for L in lots)
+        return val / paid - 1, mdd, ye, nh
+    for N in (1, 2, 3, 5, 10):
+        for sj in (True, False):
+            r, mdd, ye, nh = run_n(N, sj)
+            yy = " · ".join(f"{y} {v * 100:+.0f}%" for y, v in sorted(ye.items()) if y in ("2012", "2015", "2018", "2020", "2022", "2024"))
+            print(f"[N] 매달 {N}종목 · {'12개월 점검' if sj else '팔지 않음'}: 최종 원금 대비 {r * 100:+.0f}% · 최대 하락 {mdd * 100:.1f}% · 최대 보유 {nh}종목 | {yy}")
+    # 3년 적립 구간별 승패 (종목 수별, 팔지 않음)
+    for N in (1, 2, 3, 5, 10):
+        res = []
+        for y0 in range(int(Y0), 2024):
+            ms = [d for d in firsts if str(y0) <= d[:4] <= str(y0 + 2)]
+            end = max(d for d in days if d[:4] == str(y0 + 2))
+            v, p_ = run(lambda d, NN=N: pick(RN, d, NN), ms, end)
+            res.append(v / p_ - 1)
+        res.sort()
+        print(f"[N3] 3년 적립 {len(res)}번 · 매달 {N}종목: 손실 {sum(1 for x in res if x < 0)}번 · 최악 {res[0] * 100:+.0f}% · 가운데 {res[len(res) // 2] * 100:+.0f}% · 최고 {res[-1] * 100:+.0f}%")
     # 시작 시기별: 해마다 1월에 시작해 3년·5년 적립했을 때 (팔지 않음 기준, 연말 평가)
     for span in (3, 5):
         out = []
