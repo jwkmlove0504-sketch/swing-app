@@ -2738,7 +2738,8 @@ def _run_mode(mode):
             print("[수신함] 서버에서 보내기 실패:", e, getattr(e, "read", lambda: b"")()[:300])
         import urllib.parse as _up
         msg = _up.quote('{"act":"ping","id":"srvtest3","ua":"img-get"}')
-        for lab, url, hd in (("GET publish + Referer(github.io)", f"https://ntfy.sh/{topic}/publish?message={msg}", {"Referer": "https://jwkmlove0504-sketch.github.io/swing-app/", "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile"}),
+        for lab, url, hd in (("GET publish 헤더 없음(Referer 없음)", f"https://ntfy.sh/{topic}/publish?message={msg}", {"User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile"}),
+                             ("GET publish + Referer(github.io)", f"https://ntfy.sh/{topic}/publish?message={msg}", {"Referer": "https://jwkmlove0504-sketch.github.io/swing-app/", "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile"}),
                              ("POST Origin example.com", f"https://ntfy.sh/{topic}", {"Origin": "https://example.com"}),
                              ("POST Origin github.io (다른 주제)", f"https://ntfy.sh/swing-test-{int(time.time())}", {"Origin": "https://jwkmlove0504-sketch.github.io"})):
             try:
