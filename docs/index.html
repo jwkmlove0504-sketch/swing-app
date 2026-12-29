@@ -321,7 +321,7 @@ details.fold>.fb h3{font-size:13px;color:var(--t3);margin:14px 0 8px;font-weight
    <li><b>검증</b>: 2010~2026년 16년 동안 매달 적립했을 때 5년 적립은 12번 모두 플러스. 3종목보다 5종목이 더 안정적이었어요.</li>
    <li><b>주의</b>: 지금 남아 있는 큰 회사로 검증해서 실제보다 좋게 나와요. 그래서 매년 KODEX 200과 비교하고, 3년 누적으로 계속 지면 지수 적립으로 바꿔요.</li></ul></div>
   <div class="card"><b>📖 주식 용어 사전</b><div class="mut" style="font-size:13px;margin-top:4px">앱 곳곳의 <span class="tm">점선 글자</span>를 눌러도 뜻이 나와요.</div><input class="gsrch" id="gq" placeholder="용어 검색 (예: PER, 손절)" oninput="drawGloss()"><div id="glist"></div></div>
-  <div class="card"><b>💾 내 기록 지키기</b><div style="font-size:13.5px;line-height:1.7;color:var(--t2);margin-top:6px">보유 종목·매매 기록·설정은 <b>이 폰, 이 브라우저에만</b> 저장돼요. 홈 화면에 추가한 앱과 크롬 브라우저도 서로 다른 저장 공간이에요. 폰을 바꾸거나 다른 곳에서 열 때는 ⚙ → <b>기록 백업</b>으로 코드를 옮기세요. 빠진 종목은 홈 「내 보유」의 <b>＋ 추가</b>로 넣으면 돼요.</div></div>
+  <div class="card"><b>💾 내 기록 지키기</b><div style="font-size:13.5px;line-height:1.7;color:var(--t2);margin-top:6px">보유 종목·매매 기록·설정은 <b>이 폰, 이 브라우저에만</b> 저장돼요. 홈 화면에 추가한 앱과 크롬 브라우저도 서로 다른 저장 공간이에요. 폰을 바꾸거나 다른 곳에서 열 때는 ⚙ → <b>기록 백업</b>으로 코드를 옮기세요. 빠진 종목은 홈 「내 보유」의 <b>＋ 추가</b>로 넣으면 돼요.</div><div class="ab" style="margin-top:10px"><button onclick="testSync(true)">🔗 서버 연결 확인</button></div></div>
 
   <details class="card" style="padding:14px 16px"><summary style="font-weight:700;cursor:pointer">📦 예전 스윙·단타 설명 <span class="mut" style="font-weight:400;font-size:12.5px">알림 꺼짐 · 참고용</span></summary><div style="margin-top:10px"><div class="card"><b>👋 처음이라면 이것만 기억하세요</b>
    <table class="tbl gt2" style="margin-top:10px"><tr><th></th><th>스윙 (기본)</th><th>⚡ 단타 (선택)</th></tr>
@@ -731,6 +731,11 @@ function inboxPost(body){return CF_INBOX?fetch(CF_INBOX+'/op',{method:'POST',hea
 function postOp(o){try{inboxPost(JSON.stringify(o)).then(r=>{lsSet('opstat',{t:Date.now(),ok:r.ok,st:r.status})}).catch(e=>{lsSet('opstat',{t:Date.now(),ok:false,st:String(e&&e.message||e).slice(0,60)})})}catch(e){lsSet('opstat',{t:Date.now(),ok:false,st:'오류'})}}
 function sendOp(o){o.id=o.id||uid();o.t=new Date().toISOString();o.rs=Date.now();const L=ops();L.push(o);lsSet('ops',L.slice(-300));postOp(o);return o.id}
 // 서버 연결 점검: 하루 한 번 확인 신호 (서버는 처리만 기록)
+// 2026-12-29: Cloudflare 수신함 연결 확인 — 보낸 확인 기록이 수신함에 실제로 들어갔는지 읽어서 확인
+async function testSync(show){if(!CF_INBOX)return;const id='chk'+uid();try{const r=await inboxPost(JSON.stringify({act:'ping',id,t:new Date().toISOString(),ua:'check'}));if(!r.ok)throw new Error('HTTP '+r.status);
+ for(let i=0;i<8;i++){await new Promise(z=>setTimeout(z,i?6000:1500));const d=await (await fetch(CF_INBOX+'/ops',{cache:'no-store'})).json();if((d.ops||[]).some(o=>o.m.includes(id))){lsSet('cfok',{t:Date.now(),ok:true});if(show)toast2('✅ 서버 연결 정상 · 기록이 수신함에 들어갔어요');draw();return true}}
+ throw new Error('수신함에서 확인 안 됨')}catch(e){lsSet('cfok',{t:Date.now(),ok:false,e:String(e.message||e).slice(0,60)});if(show)toast2('⚠ 서버 연결 실패: '+(e.message||e));draw();return false}}
+(function(){try{const c=ls('cfok',null);if(!c||!c.ok||Date.now()-c.t>20*3600e3)setTimeout(()=>testSync(false),5000)}catch(e){}})();
 (function pingDaily(){try{const k='ping'+new Date(Date.now()+9*3600e3).toISOString().slice(0,10);if(localStorage.getItem(k))return;localStorage.setItem(k,'1');setTimeout(()=>postOp({act:'ping',id:uid(),t:new Date().toISOString(),ua:navigator.userAgent.slice(0,60)}),3000)}catch(e){}})();
 function srvView(){if(_MC.sv!==undefined)return _MC.sv;return _MC.sv=_srvView()}
 function _srvView(){if(!MY||!MY.positions)return null;const seen=new Set(MY.seen||[]);let P=MY.positions.filter(p=>SK[LK[p.kind]]).map(p=>({...p}));
@@ -1028,7 +1033,7 @@ function drawMy(){const M=MY||{positions:[],trades:[],summary:{}},S=M.summary||{
  const ks=Object.keys(mp);$('#mymon').innerHTML=ks.length?(()=>{const mx=Math.max(...mv.map(Math.abs),1);return ks.map(k=>`<div class="fac" style="grid-template-columns:54px 1fr 80px"><span>${k.slice(2).replace('-','.')}</span><div class="b"><i style="width:${Math.abs(mp[k])/mx*100}%;background:${mp[k]>=0?'var(--up)':'var(--dn)'}"></i></div><b style="text-align:right">${sw(mp[k])}</b></div>`).join('')})():'<div class="mut" style="font-size:13px">매도 기록이 생기면 표시됩니다.</div>';
  const T=M.trades||[];$('#mytr').innerHTML=T.length?T.map(t=>`<div class="al" style="align-items:center"><div style="flex:1"><b>${t.name}</b><span class="kb">${KIND[t.kind]||''}</span><div class="mut" style="font-size:12px">${t.in}→${t.out} · ${num(t.buy)}→${num(t.sell)} × ${t.qty}</div></div><div style="text-align:right">${sg(t.ret)}<div style="font-size:12px">${sw(t.pnl)}</div></div><button class="back" style="margin-left:8px;color:var(--t3)" onclick="delRec('${t.id}','${t.name} 매도')">✕</button></div>`).join(''):'<div class="al mut">아직 매도 기록이 없습니다.</div>'}
 function repFor(code,src){if(src==='swing'&&ST&&ST.reports&&ST.reports[code])return ST.reports[code];if(src==='my'&&MY&&MY.reports&&MY.reports[code])return MY.reports[code];return (QQ&&(QQ.picks||[]).find(x=>x.code===code))||(ST&&ST.reports&&ST.reports[code])||(MY&&MY.reports&&MY.reports[code])||null}
-const VERSION='20261229130958';
+const VERSION='20261229132731';
 async function verCheck(){try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(v&&v!==VERSION)location.reload()}catch(e){}}
 document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#lseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#lg-kr').style.display=b.dataset.l==='kr'?'':'none';$('#lg-etf').style.display=b.dataset.l==='etf'?'':'none'});
 const FAC=[['growth','성장'],['profit','수익성'],['value','가치(저평가)'],['dividend','배당'],['trend','추세·수급'],['analyst','애널리스트']];
@@ -1259,6 +1264,7 @@ function drawBanner(){let h='';if(ST){const now=new Date(Date.now()+9*3600e3),hm
  if(ST.updated&&wd>=1&&wd<=5&&hm>=1010&&hm<=1540){const last=new Date(ST.updated.replace(' ','T')+':00+09:00');if(Date.now()-last>70*60e3)h+=`<div class="banner red">⚠️ 감시가 ${Math.round((Date.now()-last)/60e3)}분째 갱신되지 않았어요. 잠시 후 다시 확인하세요.</div>`}
  if(ST.paused)h+=`<div class="banner y">⏸ 연속 손절 브레이크 작동 중 — 며칠 새 매수를 쉽니다 (검증된 규칙).</div>`}
  // 2026-12-29: 기록이 서버에 안 가면 홈 맨 위에 바로 경고 (12-16~12-29처럼 모르고 지나가지 않도록)
+ try{const c=ls('cfok',null);if(c&&!c.ok)h+=`<div class="banner red" onclick="testSync(true)">⚠️ 서버 연결 확인 실패 (${c.e}) · 누르면 다시 확인</div>`}catch(e){}
  try{if(MY&&MY.seen){const seen=new Set(MY.seen),late=ops().filter(o=>!seen.has(o.id)&&Date.now()-Date.parse(o.t)>3*3600e3),S=ls('opstat',null);
   if(late.length)h+=`<div class="banner red">⚠️ 내 기록 ${late.length}건이 서버에 아직 안 갔어요 (가장 오래된 것 ${late[0].t.slice(5,10).replace('-','/')}). 알림이 실제 보유와 다를 수 있어요.${S&&!S.ok?` <small>(${S.st})</small>`:''}</div>`}}catch(e){}
  $('#errbox').innerHTML=h}
