@@ -28,5 +28,6 @@
   "watch_buy": false,
   "breadth60_max": 70,
   "swing_off": true,
-  "alert_mode": "dca"
+  "alert_mode": "dca",
+  "inbox_url": "https://ttak-inbox.jwkmlove0504.workers.dev"
 }

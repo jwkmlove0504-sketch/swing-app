@@ -26,14 +26,15 @@ export default {
       const o = req.headers.get('Origin');
       if (o && !ALLOW.includes(o)) return out(req, { ok: false, err: 'origin' }, 403);
       const txt = await req.text();
-      if (txt.length > 900) return out(req, { ok: false, err: 'too big' }, 413);
+      if (txt.length > 4000) return out(req, { ok: false, err: 'too big' }, 413);
       let op;
       try { op = JSON.parse(txt); } catch (e) { return out(req, { ok: false, err: 'bad json' }, 400); }
       if (!op || typeof op.act !== 'string') return out(req, { ok: false, err: 'no act' }, 400);
       const id = String(op.id || Math.random().toString(36).slice(2)).slice(0, 40);
       const key = 'op:' + String(Date.now()).padStart(14, '0') + ':' + id;
-      // 내용을 metadata에도 넣어 두면 목록 조회 한 번으로 전부 읽을 수 있음
-      await env.BOX.put(key, txt, { expirationTtl: KEEP_SEC, metadata: { m: txt } });
+      // 짧은 기록은 metadata(최대 1KB)에도 넣어 두면 목록 조회 한 번으로 전부 읽을 수 있음
+      const small = new TextEncoder().encode(txt).length < 900;
+      await env.BOX.put(key, txt, small ? { expirationTtl: KEEP_SEC, metadata: { m: txt } } : { expirationTtl: KEEP_SEC });
       return out(req, { ok: true, key });
     }
 
