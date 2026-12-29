@@ -1,31 +1,32 @@
 {
- "capital": 2000000,
- "slots": 5,
- "stop_pct": 5,
- "target_pct": 20,
- "app_url": "https://jwkmlove0504-sketch.github.io/swing-app/",
- "ntfy_topic": "swing-kkm-7fa8aa67",
- "filters": [
-  "earn",
-  "debt",
-  "disc"
- ],
- "long": {
-  "monthly": 250000,
-  "core_pct": 85,
-  "trend_n": 1
- },
- "inbox_topic": "swing-in-a3a64dee39fe",
- "brake": [
-  3,
-  10
- ],
- "us": {
-  "on": false,
-  "capital": 0
- },
- "breadth60_min": 40,
- "watch_buy": false,
- "breadth60_max": 70,
- "swing_off": false
+  "capital": 2000000,
+  "slots": 5,
+  "stop_pct": 5,
+  "target_pct": 20,
+  "app_url": "https://jwkmlove0504-sketch.github.io/swing-app/",
+  "ntfy_topic": "swing-kkm-7fa8aa67",
+  "filters": [
+    "earn",
+    "debt",
+    "disc"
+  ],
+  "long": {
+    "monthly": 250000,
+    "core_pct": 85,
+    "trend_n": 1
+  },
+  "inbox_topic": "swing-in-a3a64dee39fe",
+  "brake": [
+    3,
+    10
+  ],
+  "us": {
+    "on": false,
+    "capital": 0
+  },
+  "breadth60_min": 40,
+  "watch_buy": false,
+  "breadth60_max": 70,
+  "swing_off": true,
+  "alert_mode": "dca"
 }

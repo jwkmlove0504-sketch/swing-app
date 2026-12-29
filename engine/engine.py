@@ -345,7 +345,14 @@ def signal(ind, i, s):
 
 
 # ─────────────── 알림 (ntfy) ───────────────
+# 2026-12-29 사용자: 스윙·단타 알림 없애기 → '적립 모드'에서는 적립·앱 점검 알림만 보냄 (데이터 계산은 그대로)
+PUSH_ALLOW_DCA = ("📅", "🌱", "⚠️ 앱 점검", "✅ 딱알림")
+
+
 def push(title, msg, priority=4, tags=None):
+    if cfg().get("alert_mode") == "dca" and not str(title).startswith(PUSH_ALLOW_DCA):
+        print(f"[알림 끔 · 적립 모드] {title} | {msg[:80]}")
+        return
     topic = (os.environ.get("NTFY_TOPIC", "") or cfg().get("ntfy_topic", "")).strip()
     print(f"[PUSH] {title} | {msg}")
     if not topic:
@@ -650,7 +657,7 @@ def tick(force_scan=False, preview=False):
             push("📋 오늘 마감 요약", " · ".join(lines) + f" | 누적 실현 {st['realized']:+,}원", 3, ["clipboard"])
 
     st["settings"] = {k: s.get(k) for k in ("capital", "slots", "stop_pct", "target_pct", "filters", "trail", "tstop",
-                                             "max_debt", "max_per", "max_pbr", "disc_days", "breadth60_min", "breadth60_max", "swing_off")}
+                                             "max_debt", "max_per", "max_pbr", "disc_days", "breadth60_min", "breadth60_max", "swing_off", "alert_mode")}
     st["updated"] = now.strftime("%Y-%m-%d %H:%M")
     jsave(path, st)
     print("[완료]", st["updated"], "보유", len(st["positions"]), "추천", len(st["picks"]))
@@ -1950,6 +1957,19 @@ def dca_build(data):
         push(f"📅 {int(ym[4:])}월 적립 종목",
              "오늘 10시 이후 매수 · 월 80만 원 이상이면 위 5종목, 미만이면 위 3종목\n" +
              "\n".join(f"{k}. {r['name']} {won(r['price'])}" for k, r in enumerate(rank[:5], 1)), 4, ["calendar"])
+    new_month = ym not in old.get("months", {}) and ym in months
+    if new_month:
+        top10 = {r["code"] for r in rank}
+        prev = months.get(str(int(ym) - 100))   # 1년 전 같은 달
+        if prev:
+            out_ = [r["name"] for r in prev["picks"][:5] if r["code"] not in top10]
+            in_ = [r["name"] for r in prev["picks"][:5] if r["code"] in top10]
+            push(f"🌱 1년 점검: 작년 {int(ym[4:])}월에 산 종목",
+                 (f"후보에서 빠짐 → 그 묶음 판매: {', '.join(out_)}\n" if out_ else "") +
+                 (f"아직 후보 상위 10 → 계속 보유: {', '.join(in_)}\n" if in_ else "") +
+                 "샀던 종목만 해당 · 판 돈은 이번 달 적립에 보태세요", 4, ["seedling"])
+        if ym.endswith("12"):
+            push("🌱 연말 점검: KODEX 200과 비교", "앱 적립 탭에서 'KODEX 200이었다면'과 내 수익률을 비교해 보세요. 3년 누적으로 계속 뒤지면 지수 적립으로 바꾸는 게 원칙이에요.", 3, ["seedling"])
     months = dict(sorted(months.items())[-36:])
     # 산 적이 있을 수 있는 종목(지난 적립 종목 전부): 회사 문제 점검
     seen = {r["code"]: r["name"] for m in months.values() for r in m["picks"]}
@@ -1969,6 +1989,9 @@ def dca_build(data):
             pass
         if why:
             flags[c] = " · ".join(why)
+    for c, w in flags.items():
+        if c not in (old.get("flags") or {}):
+            push(f"🌱 적립 점검: {seen.get(c, c)}", f"{w}\n적립으로 보유 중이면 원칙대로 전량 판매하세요 (보유하지 않았다면 무시)", 5, ["warning"])
     px = {d["code"]: d["price"] for d in data}
     for c in seen:
         if c not in px:
@@ -1985,6 +2008,28 @@ def dca_build(data):
            "px": px, "nm": {**{d["code"]: d["name"] for d in data}, **seen}, "kodex": kodex, "cands": len(cands)}
     jsave(path, res)
     print("[적립] 후보", len(cands), "· 순위", [r["name"] for r in rank], "· 점검 표시", flags)
+
+
+def dca_px():
+    """2026-12-29 적립 종목 현재가 (장중 약 10분마다) → docs/data/dcapx.json"""
+    D = jload(os.path.join(DOCS_DATA, "dca.json"), {})
+    codes = {r["code"] for r in D.get("rank", [])} | {r["code"] for m in (D.get("months") or {}).values() for r in m["picks"]}
+    codes |= set(cfg().get("dca_extra") or [])
+    if not codes:
+        return
+
+    def one(c):
+        try:
+            j = json.loads(http_get(f"https://m.stock.naver.com/api/stock/{c}/basic", timeout=8, tries=2))
+            return c, fnum(j.get("closePrice")), fnum(j.get("fluctuationsRatio"))
+        except Exception:
+            return c, None, None
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        R = list(ex.map(one, sorted(codes)))
+    px = {c: v for c, v, _ in R if v}
+    chg = {c: r for c, v, r in R if v and r is not None}
+    jsave(os.path.join(DOCS_DATA, "dcapx.json"), {"updated": now_kst().strftime("%Y-%m-%d %H:%M"), "px": px, "chg": chg})
+    print("[적립 현재가]", len(px), "종목")
 
 
 def q_sig(d, qrows):
@@ -2794,6 +2839,8 @@ def _run_mode(mode):
                         print("   ", k, ":", re.sub(r"\s+", " ", json.dumps(v, ensure_ascii=False))[:400])
             except Exception as e:
                 print("=== FAIL", u, e)
+    elif mode == "dcapx":
+        dca_px()
     elif mode == "quality":
         quality_run()
     elif mode == "qcheck":
@@ -2896,6 +2943,10 @@ def _run_mode(mode):
                 lu.retry_run()    # 16:00 이후 1번: 못 샀으면 시간외 단일가로 다시 주문
             except Exception as e:
                 print("[단타 오류]", e)
+            try:
+                dca_px()              # 적립 종목 현재가
+            except Exception as e:
+                print("[적립 현재가 오류]", e)
             try:
                 import market
                 market.market_run()   # 15:35 이후 1번: 시장 분석

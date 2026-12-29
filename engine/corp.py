@@ -19,6 +19,12 @@ def _codes():
     lu = E.jload(os.path.join(E.DOCS_DATA, "lu.json"), {})
     for p in (lu.get("picks") or []):
         out[p["code"]] = p.get("name")
+    dc = E.jload(os.path.join(E.DOCS_DATA, "dca.json"), {})   # 2026-12-29 적립 후보·적립 종목
+    for p in (dc.get("rank") or []):
+        out[p["code"]] = p.get("name")
+    for m in (dc.get("months") or {}).values():
+        for p in m.get("picks", [])[:5]:
+            out[p["code"]] = p.get("name")
     my = E.jload(os.path.join(E.DOCS_DATA, "my.json"), {})
     for p in my.get("positions") or []:
         out[p["code"]] = p.get("name")
